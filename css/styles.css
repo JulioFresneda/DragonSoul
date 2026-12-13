@@ -1184,7 +1184,7 @@ body.workout-open .rest-timer-bar {
   bottom: 3px;
   background: #fff;
   border-radius: 50%;
-  transition: 0.2s;
+  transition: transform 0.24s var(--ease-spring);
 }
 
 .toggle input:checked + .toggle-slider {
@@ -1449,6 +1449,90 @@ body.workout-open .rest-timer-bar {
   opacity: 0.8;
 }
 
+/* Custom Confirm Dialog */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(3, 6, 14, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: backdropFadeIn 0.16s ease-out;
+}
+
+.confirm-backdrop.closing {
+  animation: backdropFadeOut 0.16s ease-in forwards;
+}
+
+.confirm-card {
+  width: 100%;
+  max-width: 360px;
+  background: linear-gradient(180deg, #131b2e 0%, #0d1321 100%);
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  padding: 22px 20px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 153, 255, 0.08);
+  text-align: center;
+  animation: confirmPopIn 0.22s var(--ease-out);
+}
+
+.confirm-backdrop.closing .confirm-card {
+  animation: confirmPopOut 0.15s ease-in forwards;
+}
+
+.confirm-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 12px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+}
+
+.confirm-icon.tone-danger {
+  background: var(--danger-bg);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--danger);
+}
+
+.confirm-icon.tone-primary {
+  background: var(--accent-glow);
+  border: 1px solid rgba(0, 153, 255, 0.35);
+  color: var(--accent-light);
+}
+
+.confirm-title {
+  margin: 0 0 6px;
+  font-size: 1.06rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.confirm-message {
+  margin: 0 0 18px;
+  font-size: 0.87rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.confirm-btn-danger {
+  background: linear-gradient(135deg, #f87171 0%, #ef4444 55%, #dc2626 100%);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(239, 68, 68, 0.28);
+}
+
 /* =========================================================
    MINIMALIST MICRO-ANIMATIONS
    ========================================================= */
@@ -1462,9 +1546,19 @@ body.workout-open .rest-timer-bar {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes overlaySlideOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(26px); }
+}
+
 @keyframes barRiseIn {
   from { opacity: 0; transform: translate(-50%, 16px); }
   to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes barSlideOut {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, 18px); }
 }
 
 @keyframes backdropFadeIn {
@@ -1472,9 +1566,34 @@ body.workout-open .rest-timer-bar {
   to { opacity: 1; }
 }
 
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sheetSlideDown {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(26px); opacity: 0; }
+}
+
+@keyframes confirmPopIn {
+  from { opacity: 0; transform: scale(0.93) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes confirmPopOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.95) translateY(4px); }
+}
+
 @keyframes toastDropIn {
   from { opacity: 0; transform: translate(-50%, -10px) scale(0.97); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@keyframes toastRiseOut {
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -8px) scale(0.97); }
 }
 
 @keyframes checkPop {
@@ -1489,8 +1608,66 @@ body.workout-open .rest-timer-bar {
 }
 
 @keyframes rowSlideIn {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-7px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes rowExit {
+  from { opacity: 1; transform: translateX(0); max-height: 52px; margin-bottom: 5px; }
+  to { opacity: 0; transform: translateX(-12px); max-height: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+}
+
+@keyframes cardPopIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes cardExit {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96) translateY(-6px); }
+}
+
+@keyframes cardNudgeUp {
+  0% { transform: translateY(10px); border-color: rgba(0, 153, 255, 0.45); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes cardNudgeDown {
+  0% { transform: translateY(-10px); border-color: rgba(0, 153, 255, 0.45); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes variantSwapAnim {
+  0% { opacity: 0.45; transform: translateX(8px); border-color: rgba(45, 212, 191, 0.55); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes routineLaunch {
+  0% { transform: scale(1); border-color: var(--border); }
+  45% { transform: scale(0.985); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  100% { transform: scale(1); border-color: var(--accent); }
+}
+
+@keyframes chipPop {
+  0% { transform: scale(0.84); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes inputCopied {
+  0% { border-color: var(--accent-light); box-shadow: 0 0 0 2px var(--accent-glow); }
+  100% { border-color: var(--border); box-shadow: none; }
+}
+
+@keyframes metricBump {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-2px) scale(1.09); color: var(--accent-light); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes platePop {
+  from { opacity: 0; transform: scaleY(0.6); }
+  to { opacity: 1; transform: scaleY(1); }
 }
 
 @keyframes countdownPulse {
@@ -1511,6 +1688,26 @@ body.workout-open .rest-timer-bar {
 @keyframes chartFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.modal-backdrop.closing {
+  animation: backdropFadeOut 0.16s ease-in forwards;
+}
+
+.modal-backdrop.closing .modal-sheet {
+  animation: sheetSlideDown 0.16s ease-in forwards;
+}
+
+.workout-overlay.closing {
+  animation: overlaySlideOut 0.19s ease-in forwards;
+}
+
+.rest-timer-bar.closing {
+  animation: barSlideOut 0.18s ease-in forwards;
+}
+
+.toast.closing {
+  animation: toastRiseOut 0.18s ease-in forwards;
 }
 
 .view-animate {
@@ -1536,7 +1733,54 @@ body.workout-open .rest-timer-bar {
 }
 
 .set-row.just-added {
-  animation: rowSlideIn 0.18s var(--ease-out);
+  animation: rowSlideIn 0.2s var(--ease-out);
+}
+
+.set-row.exiting {
+  overflow: hidden;
+  pointer-events: none;
+  animation: rowExit 0.17s ease-in forwards;
+}
+
+.set-type-btn.just-cycled {
+  animation: chipPop 0.22s var(--ease-spring);
+}
+
+.set-input.just-copied {
+  animation: inputCopied 0.36s ease-out;
+}
+
+.ex-card.just-added, .card.just-added {
+  animation: cardPopIn 0.24s var(--ease-out);
+}
+
+.ex-card.exiting, .card.exiting {
+  pointer-events: none;
+  animation: cardExit 0.19s ease-in forwards;
+}
+
+.ex-card.nudge-up {
+  animation: cardNudgeUp 0.22s var(--ease-out);
+}
+
+.ex-card.nudge-down {
+  animation: cardNudgeDown 0.22s var(--ease-out);
+}
+
+.ex-card.just-swapped {
+  animation: variantSwapAnim 0.26s var(--ease-out);
+}
+
+.card.launching {
+  animation: routineLaunch 0.22s var(--ease-out);
+}
+
+.metric-bump {
+  animation: metricBump 0.22s var(--ease-out);
+}
+
+.plate-block {
+  animation: platePop 0.2s var(--ease-out) both;
 }
 
 .rest-countdown.ending-soon {

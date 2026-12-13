@@ -37,8 +37,16 @@ let historyTagFilter = 'all';
 let historySearchQuery = '';
 let historyPageLimit = 25;
 let toastTimeout = null;
+let toastHideTimeout = null;
+let modalCloseTimeout = null;
 let routineDraft = null;
 let lastAddedSetId = null;
+let lastCycledSetId = null;
+let lastCopiedSetId = null;
+let lastAddedExUid = null;
+let lastSwappedExUid = null;
+let lastNudgedEx = null;
+let lastAddedRoutineId = null;
 
 // ---------- DOM References ----------
 const $main = document.getElementById('app-main');
@@ -57,6 +65,8 @@ const $restCountdown = document.getElementById('rest-countdown');
 const $restFill = document.getElementById('rest-progress-fill');
 const $modalBackdrop = document.getElementById('modal-backdrop');
 const $modalSheet = document.getElementById('modal-sheet');
+const $confirmBackdrop = document.getElementById('confirm-backdrop');
+const $confirmCard = document.getElementById('confirm-card');
 const $toast = document.getElementById('toast');
 
 // ---------- Utilities ----------
@@ -74,15 +84,27 @@ function unit() {
 }
 
 function showToast(msg) {
+  clearTimeout(toastTimeout);
+  clearTimeout(toastHideTimeout);
   $toast.textContent = msg;
-  $toast.classList.remove('hidden');
+  $toast.classList.remove('hidden', 'closing');
   $toast.style.animation = 'none';
   void $toast.offsetWidth;
   $toast.style.animation = '';
-  clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => {
-    $toast.classList.add('hidden');
-  }, 2800);
+    $toast.classList.add('closing');
+    toastHideTimeout = setTimeout(() => {
+      $toast.classList.add('hidden');
+      $toast.classList.remove('closing');
+    }, 180);
+  }, 2600);
+}
+
+function pulseElement(el, cls = 'metric-bump') {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
 }
 
 function formatRelativeDate(iso) {
@@ -158,6 +180,8 @@ function persist() {
 
 // ---------- Modal System ----------
 function openModal(title, bodyHtml, onMount) {
+  clearTimeout(modalCloseTimeout);
+  $modalBackdrop.classList.remove('closing');
   $modalSheet.innerHTML = `
     <div class="modal-header">
       <h2 class="modal-title">${esc(title)}</h2>
@@ -166,27 +190,101 @@ function openModal(title, bodyHtml, onMount) {
     <div class="modal-body" id="modal-body">${bodyHtml}</div>
   `;
   $modalBackdrop.classList.remove('hidden');
-  document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+  document.getElementById('modal-close-btn').addEventListener('click', () => closeModal());
   if (onMount) onMount(document.getElementById('modal-body'));
 }
 
-function closeModal() {
-  $modalBackdrop.classList.add('hidden');
-  $modalSheet.innerHTML = '';
+function closeModal(immediate = false) {
+  clearTimeout(modalCloseTimeout);
+  if (immediate || $modalBackdrop.classList.contains('hidden')) {
+    $modalBackdrop.classList.add('hidden');
+    $modalBackdrop.classList.remove('closing');
+    $modalSheet.innerHTML = '';
+    return;
+  }
+  $modalBackdrop.classList.add('closing');
+  modalCloseTimeout = setTimeout(() => {
+    $modalBackdrop.classList.add('hidden');
+    $modalBackdrop.classList.remove('closing');
+    $modalSheet.innerHTML = '';
+  }, 160);
 }
 
 $modalBackdrop.addEventListener('click', (e) => {
   if (e.target === $modalBackdrop) closeModal();
 });
 
+// ---------- Custom Confirm Dialog (replaces all native browser confirm()) ----------
+function openConfirmDialog({
+  title = '¿Estás seguro?',
+  message = '',
+  confirmText = 'Confirmar',
+  cancelText = 'Cancelar',
+  tone = 'danger',
+  icon = '⚠'
+}) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      $confirmBackdrop.classList.add('closing');
+      setTimeout(() => {
+        $confirmBackdrop.classList.add('hidden');
+        $confirmBackdrop.classList.remove('closing');
+        $confirmCard.innerHTML = '';
+        resolve(result);
+      }, 160);
+    };
+
+    const confirmBtnClass = tone === 'danger' ? 'confirm-btn-danger' : 'btn-primary';
+    $confirmCard.innerHTML = `
+      <div class="confirm-icon tone-${esc(tone)}">${esc(icon)}</div>
+      <h3 class="confirm-title">${esc(title)}</h3>
+      <p class="confirm-message">${esc(message)}</p>
+      <div class="confirm-actions">
+        <button class="btn btn-secondary" id="confirm-cancel-btn">${esc(cancelText)}</button>
+        <button class="btn ${confirmBtnClass}" id="confirm-ok-btn">${esc(confirmText)}</button>
+      </div>
+    `;
+    $confirmBackdrop.classList.remove('hidden', 'closing');
+
+    const onBackdropClick = (e) => {
+      if (e.target === $confirmBackdrop) {
+        $confirmBackdrop.removeEventListener('click', onBackdropClick);
+        finish(false);
+      }
+    };
+    $confirmBackdrop.addEventListener('click', onBackdropClick);
+
+    document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+      $confirmBackdrop.removeEventListener('click', onBackdropClick);
+      finish(false);
+    });
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      $confirmBackdrop.removeEventListener('click', onBackdropClick);
+      finish(true);
+    });
+  });
+}
+
 // ---------- Rest Timer Integration ----------
+let restHideTimeout = null;
 restTimer.onTick = (info) => {
   if (!info) {
-    $restBar.classList.add('hidden');
     $restCountdown.classList.remove('ending-soon');
+    if (!$restBar.classList.contains('hidden') && !$restBar.classList.contains('closing')) {
+      $restBar.classList.add('closing');
+      clearTimeout(restHideTimeout);
+      restHideTimeout = setTimeout(() => {
+        $restBar.classList.add('hidden');
+        $restBar.classList.remove('closing');
+      }, 180);
+    }
     return;
   }
-  $restBar.classList.remove('hidden');
+  clearTimeout(restHideTimeout);
+  $restBar.classList.remove('hidden', 'closing');
   $restLabel.textContent = `Descanso · ${info.label}`;
   $restCountdown.textContent = formatSeconds(info.remainingSec);
   $restCountdown.classList.toggle('ending-soon', info.remainingSec <= 5);
@@ -199,8 +297,14 @@ restTimer.onFinish = (label) => {
   showToast(`🔔 ¡Descanso terminado! A por la siguiente (${label})`);
 };
 
-document.getElementById('btn-rest-minus').addEventListener('click', () => restTimer.adjust(-15));
-document.getElementById('btn-rest-plus').addEventListener('click', () => restTimer.adjust(15));
+document.getElementById('btn-rest-minus').addEventListener('click', () => {
+  restTimer.adjust(-15);
+  pulseElement($restCountdown);
+});
+document.getElementById('btn-rest-plus').addEventListener('click', () => {
+  restTimer.adjust(15);
+  pulseElement($restCountdown);
+});
 document.getElementById('btn-rest-skip').addEventListener('click', () => restTimer.stop());
 
 document.addEventListener('visibilitychange', () => {
@@ -335,14 +439,22 @@ function openTagPickerModal({ selectedTagId, onSelect, title = 'Seleccionar Tag 
       });
 
       body.querySelectorAll('[data-del-tag]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const tag = state.tags.find((t) => t.id === btn.dataset.delTag);
           if (!tag) return;
           const usedCount = state.history.filter((w) => (w.tagId || DEFAULT_TAG_ID) === tag.id).length;
           const msg = usedCount
-            ? `¿Eliminar el tag "${tag.name}"? Sus ${usedCount} entrenos pasarán a "${getTagById(state, DEFAULT_TAG_ID).name}" para no perder ningún dato.`
-            : `¿Eliminar el tag "${tag.name}"?`;
-          if (!confirm(msg)) return;
+            ? `Sus ${usedCount} entrenos pasarán a "${getTagById(state, DEFAULT_TAG_ID).name}" para no perder ningún dato.`
+            : 'Este tag todavía no tiene entrenamientos asociados.';
+          const ok = await openConfirmDialog({
+            title: `¿Eliminar tag "${tag.name}"?`,
+            message: msg,
+            confirmText: 'Eliminar',
+            cancelText: 'Cancelar',
+            tone: 'danger',
+            icon: '🏷'
+          });
+          if (!ok) return;
 
           state.history.forEach((w) => {
             if (w.tagId === tag.id) w.tagId = DEFAULT_TAG_ID;
@@ -481,7 +593,7 @@ function renderRoutinesTab() {
         const moreCount = rt.exercises.length > 5 ? `<div class="routine-meta">+${rt.exercises.length - 5} ejercicios más</div>` : '';
 
         return `
-          <article class="card card-interactive" data-routine-id="${esc(rt.id)}">
+          <article class="card card-interactive ${rt.id === lastAddedRoutineId ? 'just-added' : ''}" data-routine-id="${esc(rt.id)}">
             <div class="routine-card-top">
               <div>
                 <h3 class="routine-name">${esc(rt.name)}</h3>
@@ -584,7 +696,17 @@ function renderRoutinesTab() {
   $main.querySelectorAll('[data-action="start-routine"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rt = state.routines.find((r) => r.id === btn.dataset.id);
-      if (rt) startWorkoutFromRoutine(rt);
+      if (!rt) return;
+      const card = btn.closest('.card');
+      if (card) {
+        card.classList.add('launching');
+        setTimeout(() => {
+          card.classList.remove('launching');
+          startWorkoutFromRoutine(rt);
+        }, 125);
+      } else {
+        startWorkoutFromRoutine(rt);
+      }
     });
   });
 
@@ -602,6 +724,7 @@ function renderRoutinesTab() {
       const copy = JSON.parse(JSON.stringify(rt));
       copy.id = uid('rt');
       copy.name = `${rt.name} (copia)`;
+      lastAddedRoutineId = copy.id;
       state.routines.push(copy);
       persist();
       render();
@@ -610,17 +733,35 @@ function renderRoutinesTab() {
   });
 
   $main.querySelectorAll('[data-action="del-routine"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const rt = state.routines.find((r) => r.id === btn.dataset.id);
       if (!rt) return;
-      if (confirm(`¿Eliminar la rutina "${rt.name}"? Tu historial de entrenos no se borrará.`)) {
+      const ok = await openConfirmDialog({
+        title: `¿Eliminar "${rt.name}"?`,
+        message: 'Se eliminará esta plantilla, pero todo tu historial de entrenamientos se conservará intacto.',
+        confirmText: 'Eliminar',
+        cancelText: 'Cancelar',
+        tone: 'danger',
+        icon: '🗑'
+      });
+      if (!ok) return;
+      const card = btn.closest('.card');
+      const commitDelete = () => {
         state.routines = state.routines.filter((r) => r.id !== rt.id);
         persist();
         render();
         showToast('Rutina eliminada');
+      };
+      if (card) {
+        card.classList.add('exiting');
+        setTimeout(commitDelete, 185);
+      } else {
+        commitDelete();
       }
     });
   });
+
+  lastAddedRoutineId = null;
 }
 
 // ---------- Routine Editor Modal ----------
@@ -882,7 +1023,10 @@ function renderRoutineEditorModal(isEditing) {
 
       const existingIdx = state.routines.findIndex((r) => r.id === routineDraft.id);
       if (existingIdx >= 0) state.routines[existingIdx] = routineDraft;
-      else state.routines.unshift(routineDraft);
+      else {
+        lastAddedRoutineId = routineDraft.id;
+        state.routines.unshift(routineDraft);
+      }
 
       persist();
       routineDraft = null;
@@ -1186,14 +1330,21 @@ function openExerciseLibraryModal() {
 // =========================================================
 // ACTIVE WORKOUT MODE
 // =========================================================
-function startWorkoutFromRoutine(routine) {
+async function startWorkoutFromRoutine(routine) {
   if (state.activeWorkout) {
-    if (!confirm(`Ya tienes un entreno activo ("${state.activeWorkout.name}"). ¿Quieres abrirlo en lugar de iniciar uno nuevo?`)) {
-      restTimer.stop();
-    } else {
+    const startNew = await openConfirmDialog({
+      title: 'Entreno en curso',
+      message: `Ya tienes activo "${state.activeWorkout.name}". ¿Quieres volver al que ya empezaste o descartarlo e iniciar uno nuevo?`,
+      confirmText: 'Empezar nuevo',
+      cancelText: 'Abrir activo',
+      tone: 'primary',
+      icon: '⚡'
+    });
+    if (!startNew) {
       openWorkoutOverlay();
       return;
     }
+    restTimer.stop();
   }
 
   const tagId = state.settings.activeTagId || DEFAULT_TAG_ID;
@@ -1249,17 +1400,26 @@ function openWorkoutOverlay() {
   if (!state.activeWorkout) return;
   workoutOverlayOpen = true;
   document.body.classList.add('workout-open');
-  $workoutOverlay.classList.remove('hidden');
+  $workoutOverlay.classList.remove('hidden', 'closing');
   updateMinimizedBar();
   renderActiveWorkout();
   startElapsedClock();
 }
 
-function minimizeWorkoutOverlay() {
-  workoutOverlayOpen = false;
-  document.body.classList.remove('workout-open');
-  $workoutOverlay.classList.add('hidden');
-  render();
+function minimizeWorkoutOverlay(immediate = false) {
+  const finishClose = () => {
+    workoutOverlayOpen = false;
+    document.body.classList.remove('workout-open');
+    $workoutOverlay.classList.add('hidden');
+    $workoutOverlay.classList.remove('closing');
+    render();
+  };
+  if (immediate || $workoutOverlay.classList.contains('hidden')) {
+    finishClose();
+    return;
+  }
+  $workoutOverlay.classList.add('closing');
+  setTimeout(finishClose, 185);
 }
 
 function startElapsedClock() {
@@ -1281,8 +1441,16 @@ function updateLiveMetricsUI() {
   if (!state.activeWorkout) return;
   const volEl = document.getElementById('wk-volume');
   const setsEl = document.getElementById('wk-sets');
-  if (volEl) volEl.textContent = formatVolume(calcWorkoutVolume(state.activeWorkout));
-  if (setsEl) setsEl.textContent = String(countCompletedSets(state.activeWorkout));
+  const nextVol = formatVolume(calcWorkoutVolume(state.activeWorkout));
+  const nextSets = String(countCompletedSets(state.activeWorkout));
+  if (volEl && volEl.textContent !== nextVol) {
+    volEl.textContent = nextVol;
+    pulseElement(volEl);
+  }
+  if (setsEl && setsEl.textContent !== nextSets) {
+    setsEl.textContent = nextSets;
+    pulseElement(setsEl);
+  }
 }
 
 function renderActiveWorkout() {
@@ -1326,24 +1494,25 @@ function renderActiveWorkout() {
               const curL = s.repsL !== undefined ? s.repsL : (s.reps === '' ? '' : s.reps);
               const curR = s.repsR !== undefined ? s.repsR : (s.reps === '' ? '' : s.reps);
 
+              const copiedCls = s.id === lastCopiedSetId ? 'just-copied' : '';
               const repsInputsHtml = isUni
                 ? `
-                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="I" aria-label="Repeticiones izquierda" data-field="repsL" value="${curL === '' ? '' : esc(curL)}">
-                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="D" aria-label="Repeticiones derecha" data-field="repsR" value="${curR === '' ? '' : esc(curR)}">
+                  <input class="set-input ${copiedCls}" type="number" min="0" inputmode="numeric" placeholder="I" aria-label="Repeticiones izquierda" data-field="repsL" value="${curL === '' ? '' : esc(curL)}">
+                  <input class="set-input ${copiedCls}" type="number" min="0" inputmode="numeric" placeholder="D" aria-label="Repeticiones derecha" data-field="repsR" value="${curR === '' ? '' : esc(curR)}">
                 `
                 : `
-                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Repeticiones" data-field="reps" value="${s.reps === '' ? '' : esc(s.reps)}">
+                  <input class="set-input ${copiedCls}" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Repeticiones" data-field="reps" value="${s.reps === '' ? '' : esc(s.reps)}">
                 `;
 
               return `
                 <div class="set-row ${isUni ? 'unilateral' : ''} ${s.completed ? 'completed' : ''} ${s.id === lastAddedSetId ? 'just-added' : ''}" data-ex-idx="${exIdx}" data-set-idx="${sIdx}">
-                  <button class="set-type-btn type-${esc(s.type)}" data-act="cycle-type" title="Cambiar tipo de serie (Normal / Calentamiento / Drop / Fallo)">
+                  <button class="set-type-btn type-${esc(s.type)} ${s.id === lastCycledSetId ? 'just-cycled' : ''}" data-act="cycle-type" title="Cambiar tipo de serie (Normal / Calentamiento / Drop / Fallo)">
                     ${setBadgeText}
                   </button>
                   <button class="set-prev" data-act="copy-prev" data-pw="${prevSet?.weight ?? ''}" data-pr="${prevSet?.reps ?? ''}" data-pl="${prevL}" data-prr="${prevR}" title="Toca para copiar marca anterior (${esc(wkTag.name)})" style="text-align:left;">
                     ${esc(prevText)}
                   </button>
-                  <input class="set-input" type="number" step="any" inputmode="decimal" placeholder="0" aria-label="Peso" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
+                  <input class="set-input ${copiedCls}" type="number" step="any" inputmode="decimal" placeholder="0" aria-label="Peso" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
                   ${repsInputsHtml}
                   <button class="set-check-btn" data-act="toggle-set" aria-label="Marcar serie completada">
                     ✓
@@ -1353,8 +1522,14 @@ function renderActiveWorkout() {
             })
             .join('');
 
+          const exAnimClasses = [
+            ex.uid === lastAddedExUid ? 'just-added' : '',
+            ex.uid === lastSwappedExUid ? 'just-swapped' : '',
+            lastNudgedEx && lastNudgedEx.uid === ex.uid ? `nudge-${lastNudgedEx.dir}` : ''
+          ].filter(Boolean).join(' ');
+
           return `
-            <article class="ex-card" data-ex-idx="${exIdx}">
+            <article class="ex-card ${exAnimClasses}" data-ex-idx="${exIdx}">
               <div class="ex-card-head">
                 <div style="min-width:0; flex:1;">
                   <button class="ex-title-btn" data-act="edit-ex" data-ex-idx="${exIdx}" title="Editar ejercicio (unilateral / nota)">
@@ -1458,6 +1633,11 @@ function renderActiveWorkout() {
 
   bindActiveWorkoutEvents();
   lastAddedSetId = null;
+  lastCycledSetId = null;
+  lastCopiedSetId = null;
+  lastAddedExUid = null;
+  lastSwappedExUid = null;
+  lastNudgedEx = null;
 }
 
 function bindActiveWorkoutEvents() {
@@ -1494,15 +1674,22 @@ function bindActiveWorkoutEvents() {
     persist();
   });
 
-  document.getElementById('wk-discard').addEventListener('click', () => {
-    if (confirm('¿Seguro que quieres descartar este entrenamiento? Se perderán las series registradas hoy.')) {
-      state.activeWorkout = null;
-      persist();
-      restTimer.stop();
-      restTimer.releaseWakeLock();
-      minimizeWorkoutOverlay();
-      showToast('Entrenamiento descartado');
-    }
+  document.getElementById('wk-discard').addEventListener('click', async () => {
+    const ok = await openConfirmDialog({
+      title: '¿Descartar entrenamiento?',
+      message: 'Se perderán las series registradas en esta sesión. Tus rutinas y tu historial anterior no se tocarán.',
+      confirmText: 'Descartar',
+      cancelText: 'Seguir entrenando',
+      tone: 'danger',
+      icon: '✕'
+    });
+    if (!ok) return;
+    state.activeWorkout = null;
+    persist();
+    restTimer.stop();
+    restTimer.releaseWakeLock();
+    minimizeWorkoutOverlay();
+    showToast('Entrenamiento descartado');
   });
 
   document.getElementById('wk-add-exercise').addEventListener('click', () => {
@@ -1517,8 +1704,10 @@ function bindActiveWorkoutEvents() {
         isUni
           ? { id: uid('set'), type: 'N', weight: w, reps: r, repsL: rL, repsR: rR, completed: false }
           : { id: uid('set'), type: 'N', weight: w, reps: r, completed: false };
+      const newUid = uid('wex');
+      lastAddedExUid = newUid;
       wk.exercises.push({
-        uid: uid('wex'),
+        uid: newUid,
         primaryExerciseId: picked.id,
         exerciseId: picked.id,
         variants: [],
@@ -1584,6 +1773,7 @@ function bindActiveWorkoutEvents() {
       if (idx <= 0) return;
       const [item] = wk.exercises.splice(idx, 1);
       wk.exercises.splice(idx - 1, 0, item);
+      lastNudgedEx = { uid: item.uid, dir: 'up' };
       persist();
       renderActiveWorkout();
     });
@@ -1595,19 +1785,37 @@ function bindActiveWorkoutEvents() {
       if (idx >= wk.exercises.length - 1) return;
       const [item] = wk.exercises.splice(idx, 1);
       wk.exercises.splice(idx + 1, 0, item);
+      lastNudgedEx = { uid: item.uid, dir: 'down' };
       persist();
       renderActiveWorkout();
     });
   });
 
   $workoutOverlay.querySelectorAll('[data-act="remove-ex"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const idx = Number(btn.dataset.exIdx);
       const info = getExerciseById(state, wk.exercises[idx].exerciseId);
-      if (confirm(`¿Quitar "${info.name}" de este entrenamiento?`)) {
+      const ok = await openConfirmDialog({
+        title: '¿Quitar ejercicio?',
+        message: `Se quitará "${info.name}" de este entrenamiento.`,
+        confirmText: 'Quitar',
+        cancelText: 'Cancelar',
+        tone: 'danger',
+        icon: '✕'
+      });
+      if (!ok) return;
+      const card = btn.closest('.ex-card');
+      const commitRemove = () => {
         wk.exercises.splice(idx, 1);
         persist();
         renderActiveWorkout();
+        updateLiveMetricsUI();
+      };
+      if (card) {
+        card.classList.add('exiting');
+        setTimeout(commitRemove, 185);
+      } else {
+        commitRemove();
       }
     });
   });
@@ -1640,10 +1848,23 @@ function bindActiveWorkoutEvents() {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.exIdx);
       const ex = wk.exercises[idx];
-      if (ex.sets.length > 1) {
-        ex.sets.pop();
-        persist();
-        renderActiveWorkout();
+      if (ex.sets.length <= 1) return;
+      const card = btn.closest('.ex-card');
+      const rows = card?.querySelectorAll('.set-row');
+      const lastRow = rows && rows.length ? rows[rows.length - 1] : null;
+      const commitPop = () => {
+        if (ex.sets.length > 1) {
+          ex.sets.pop();
+          persist();
+          renderActiveWorkout();
+          updateLiveMetricsUI();
+        }
+      };
+      if (lastRow && !lastRow.classList.contains('exiting')) {
+        lastRow.classList.add('exiting');
+        setTimeout(commitPop, 170);
+      } else {
+        commitPop();
       }
     });
   });
@@ -1659,6 +1880,7 @@ function bindActiveWorkoutEvents() {
       const cycle = ['N', 'W', 'D', 'F'];
       const next = cycle[(cycle.indexOf(setObj.type) + 1) % cycle.length];
       setObj.type = next;
+      lastCycledSetId = setObj.id;
       const labels = { N: 'Serie normal', W: 'Calentamiento (W)', D: 'Drop set (D)', F: 'Al fallo (F)' };
       persist();
       renderActiveWorkout();
@@ -1677,6 +1899,7 @@ function bindActiveWorkoutEvents() {
         setObj.repsL = pl !== '' ? pl : pr;
         setObj.repsR = prr !== '' ? prr : pr;
       }
+      lastCopiedSetId = setObj.id;
       persist();
       renderActiveWorkout();
     });
@@ -1770,6 +1993,7 @@ function openSwapVariantModal(wk, exIdx) {
       }
     });
 
+    lastSwappedExUid = ex.uid;
     persist();
     closeModal();
     renderActiveWorkout();
@@ -2245,12 +2469,28 @@ function renderHistoryTab() {
   });
 
   $main.querySelectorAll('[data-hist-del]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (confirm('¿Eliminar esta sesión del historial?')) {
+    btn.addEventListener('click', async () => {
+      const ok = await openConfirmDialog({
+        title: '¿Eliminar esta sesión?',
+        message: 'Se borrará del historial y dejará de contar en tus estadísticas y gráficas.',
+        confirmText: 'Eliminar',
+        cancelText: 'Cancelar',
+        tone: 'danger',
+        icon: '🗑'
+      });
+      if (!ok) return;
+      const card = btn.closest('.card');
+      const commitDelete = () => {
         state.history = state.history.filter((w) => w.id !== btn.dataset.histDel);
         persist();
         render();
         showToast('Sesión eliminada');
+      };
+      if (card) {
+        card.classList.add('exiting');
+        setTimeout(commitDelete, 185);
+      } else {
+        commitDelete();
       }
     });
   });
@@ -2634,7 +2874,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      Dragon Soul v1.5 · PWA Offline-First
+      Dragon Soul v1.6 · PWA Offline-First
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
       </div>
@@ -2714,14 +2954,23 @@ function renderSettingsTab() {
   document.getElementById('input-import-json').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const inputEl = e.target;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const imported = JSON.parse(reader.result);
         if (!imported || !Array.isArray(imported.routines) || !Array.isArray(imported.history)) {
           throw new Error('Formato inválido');
         }
-        if (confirm('¿Sobrescribir tus datos actuales con esta copia de seguridad?')) {
+        const ok = await openConfirmDialog({
+          title: '¿Restaurar copia de seguridad?',
+          message: 'Esto sustituirá tus rutinas e historial actuales por los del archivo JSON seleccionado.',
+          confirmText: 'Restaurar',
+          cancelText: 'Cancelar',
+          tone: 'primary',
+          icon: '⬆'
+        });
+        if (ok) {
           localStorage.setItem('dragonsoul_state_v1', JSON.stringify(imported));
           state = loadState();
           progressTagFilter = state.settings.activeTagId || DEFAULT_TAG_ID;
@@ -2731,6 +2980,8 @@ function renderSettingsTab() {
         }
       } catch (_) {
         showToast('Error: archivo JSON no válido');
+      } finally {
+        inputEl.value = '';
       }
     };
     reader.readAsText(file);
@@ -2753,16 +3004,23 @@ function renderSettingsTab() {
     window.location.reload();
   });
 
-  document.getElementById('btn-reset-all').addEventListener('click', () => {
-    if (confirm('¿Borrar TODOS tus entrenos, tags y rutinas y restaurar los valores de ejemplo?')) {
-      restTimer.stop();
-      state = createDefaultState();
-      progressTagFilter = DEFAULT_TAG_ID;
-      historyTagFilter = 'all';
-      persist();
-      render();
-      showToast('App restablecida');
-    }
+  document.getElementById('btn-reset-all').addEventListener('click', async () => {
+    const ok = await openConfirmDialog({
+      title: '¿Restablecer de fábrica?',
+      message: 'Se borrarán todos tus entrenamientos, tags y rutinas y volverán las 3 rutinas de ejemplo. Esta acción no se puede deshacer.',
+      confirmText: 'Borrar todo',
+      cancelText: 'Cancelar',
+      tone: 'danger',
+      icon: '⚠'
+    });
+    if (!ok) return;
+    restTimer.stop();
+    state = createDefaultState();
+    progressTagFilter = DEFAULT_TAG_ID;
+    historyTagFilter = 'all';
+    persist();
+    render();
+    showToast('App restablecida');
   });
 }
 
@@ -2949,9 +3207,9 @@ function openPlateCalculatorModal() {
     }
 
     const blocksHtml = plates
-      .map((p) => {
+      .map((p, idx) => {
         const cfg = plateColors[p];
-        return `<div class="plate-block" style="background:${cfg.color}; height:${cfg.h}px; width:${cfg.w}px; ${cfg.darkText ? 'color:#090b10;' : ''}">${p}</div>`;
+        return `<div class="plate-block" style="background:${cfg.color}; height:${cfg.h}px; width:${cfg.w}px; animation-delay:${idx * 25}ms; ${cfg.darkText ? 'color:#090b10;' : ''}">${p}</div>`;
       })
       .join('');
 
