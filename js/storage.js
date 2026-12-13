@@ -1,6 +1,6 @@
 import { DEFAULT_EXERCISES } from './exercises.js';
 
-const STORAGE_KEY = 'dragongym_state_v1';
+const STORAGE_KEY = 'dragonsoul_state_v1';
 
 export const DEFAULT_TAG_ID = 'default';
 

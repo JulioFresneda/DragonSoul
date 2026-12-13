@@ -2700,7 +2700,7 @@ function renderSettingsTab() {
           throw new Error('Formato inválido');
         }
         if (confirm('¿Sobrescribir tus datos actuales con esta copia de seguridad?')) {
-          localStorage.setItem('dragongym_state_v1', JSON.stringify(imported));
+          localStorage.setItem('dragonsoul_state_v1', JSON.stringify(imported));
           state = loadState();
           progressTagFilter = state.settings.activeTagId || DEFAULT_TAG_ID;
           historyTagFilter = 'all';
