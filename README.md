@@ -1,4 +1,4 @@
-# DragonGymApp
+# Dragon Soul
 
 Aplicación web progresiva (PWA) personal y offline-first para monitorizar entrenamientos de gimnasio desde el móvil.
 

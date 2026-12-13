@@ -234,12 +234,12 @@ function render() {
 
 function updateHeader() {
   const titles = {
-    routines: ['DragonGym', 'Tus rutinas y entrenos'],
+    routines: ['Dragon Soul', 'Tus rutinas y entrenos'],
     history: ['Historial', `${state.history.length} ${state.history.length === 1 ? 'sesión registrada' : 'sesiones registradas'}`],
     progress: ['Progreso', 'Evolución y marcas personales'],
     settings: ['Ajustes', 'Preferencias, tags y copias']
   };
-  const [title, sub] = titles[currentTab] || ['DragonGym', ''];
+  const [title, sub] = titles[currentTab] || ['Dragon Soul', ''];
   $headerTitle.textContent = title;
   $headerSubtitle.textContent = sub;
 }
@@ -2612,7 +2612,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      DragonGymApp v1.4 · PWA Offline-First
+      Dragon Soul v1.4 · PWA Offline-First
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
       </div>
@@ -2683,7 +2683,7 @@ function renderSettingsTab() {
     const a = document.createElement('a');
     const dateStr = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `dragongym-backup-${dateStr}.json`;
+    a.download = `dragonsoul-backup-${dateStr}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Copia de seguridad descargada');

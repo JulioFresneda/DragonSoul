@@ -1,6 +1,6 @@
 {
-  "name": "DragonGymApp",
-  "short_name": "DragonGym",
+  "name": "Dragon Soul",
+  "short_name": "Dragon Soul",
   "description": "Seguimiento personal de entrenamientos, rutinas, series, pesos y temporizador de descanso.",
   "start_url": "./",
   "scope": "./",
