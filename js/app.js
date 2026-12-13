@@ -10,6 +10,9 @@ import {
   getActiveTag,
   getExerciseNote,
   setExerciseNote,
+  isExerciseUnilateral,
+  setExerciseUnilateral,
+  getEffectiveSetReps,
   getAllExercises,
   getExerciseById,
   estimate1RM,
@@ -110,11 +113,17 @@ function calcWorkoutVolume(workout) {
   for (const ex of workout.exercises) {
     for (const s of ex.sets) {
       if (s.completed) {
-        total += Math.max(0, Number(s.weight) || 0) * (Number(s.reps) || 0);
+        total += Math.max(0, Number(s.weight) || 0) * getEffectiveSetReps(s);
       }
     }
   }
   return Math.round(total);
+}
+
+function renderUnilateralBadge(exerciseId) {
+  return isExerciseUnilateral(state, exerciseId)
+    ? '<span class="badge-u" title="Ejercicio unilateral">U</span>'
+    : '';
 }
 
 function countCompletedSets(workout) {
@@ -445,7 +454,7 @@ function renderRoutinesTab() {
             const varCount = (ex.variants || []).length;
             return `
               <div class="routine-ex-line">
-                <span>${esc(info.name)}</span>
+                <span>${esc(info.name)}${renderUnilateralBadge(ex.exerciseId)}</span>
                 <span class="routine-ex-sets">
                   ${varCount ? `<span style="color:#7dd3fc; margin-right:5px;">⇄${varCount}</span>` : ''}${ex.sets.length}×${ex.sets[0]?.reps || 10} · ⏱${ex.restSeconds}s
                 </span>
@@ -641,10 +650,11 @@ function renderRoutineEditorModal(isEditing) {
             <div class="editor-ex-card" data-idx="${idx}">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                 <div>
-                  <div style="font-weight:800; color:#fb923c;">${esc(info.name)}</div>
+                  <div style="font-weight:800; color:#fb923c;">${esc(info.name)}${renderUnilateralBadge(ex.exerciseId)}</div>
                   <div style="font-size:0.74rem; color:var(--text-muted);">${esc(info.muscle)}</div>
                 </div>
                 <div style="display:flex; gap:4px;">
+                  <button class="icon-btn" data-ed-edit-ex="${idx}" title="Editar ejercicio (unilateral / nota)" aria-label="Editar ejercicio">✎</button>
                   <button class="icon-btn" data-ed-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled style="opacity:0.35"' : ''}>↑</button>
                   <button class="icon-btn" data-ed-move="down" data-idx="${idx}" ${idx === routineDraft.exercises.length - 1 ? 'disabled style="opacity:0.35"' : ''}>↓</button>
                   <button class="icon-btn danger" data-ed-del="${idx}">✕</button>
@@ -735,6 +745,19 @@ function renderRoutineEditorModal(isEditing) {
         } else if (field === 'note') {
           ex.note = input.value;
         }
+      });
+    });
+
+    body.querySelectorAll('[data-ed-edit-ex]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncHeaderInputs();
+        const idx = Number(btn.dataset.edEditEx);
+        const ex = routineDraft.exercises[idx];
+        if (!ex) return;
+        openExerciseEditModal(ex.exerciseId, {
+          onSaved: () => renderRoutineEditorModal(isEditing),
+          onBack: () => renderRoutineEditorModal(isEditing)
+        });
       });
     });
 
@@ -881,7 +904,7 @@ function openExercisePickerModal(onPick, onBack = null, modalTitle = 'Elegir eje
         (ex) => `
         <button class="picker-item" data-pick-id="${esc(ex.id)}">
           <div>
-            <div class="picker-item-name">${esc(ex.name)}</div>
+            <div class="picker-item-name">${esc(ex.name)}${renderUnilateralBadge(ex.id)}</div>
             <div class="picker-item-sub">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</div>
           </div>
           <span class="badge badge-accent">+ Elegir</span>
@@ -945,7 +968,7 @@ function openExercisePickerModal(onPick, onBack = null, modalTitle = 'Elegir eje
             (ex) => `
           <button class="picker-item" data-pick-id="${esc(ex.id)}">
             <div>
-              <div class="picker-item-name">${esc(ex.name)}</div>
+              <div class="picker-item-name">${esc(ex.name)}${renderUnilateralBadge(ex.id)}</div>
               <div class="picker-item-sub">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</div>
             </div>
             <span class="badge badge-accent">+ Elegir</span>
@@ -984,6 +1007,16 @@ function openCreateCustomExerciseModal(onCreated, onCancel) {
       <label class="form-label">Equipamiento (opcional)</label>
       <input id="custom-ex-eq" class="input" type="text" placeholder="Ej: Máquina, Barra, Polea, Mancuernas">
     </div>
+    <div class="setting-row" style="border-bottom:none; padding:6px 0 4px;">
+      <div>
+        <div class="setting-title">Ejercicio unilateral <span class="badge-u">U</span></div>
+        <div class="setting-desc">Permite apuntar repes de Izquierda y Derecha por separado</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="custom-ex-unilateral">
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
     <div style="display:flex; gap:10px; margin-top:16px;">
       <button class="btn btn-secondary" style="flex:1;" id="btn-ce-cancel">Cancelar</button>
       <button class="btn btn-primary" style="flex:2;" id="btn-ce-save">Crear ejercicio</button>
@@ -999,12 +1032,14 @@ function openCreateCustomExerciseModal(onCreated, onCancel) {
       const name = body.querySelector('#custom-ex-name').value.trim();
       const muscle = body.querySelector('#custom-ex-muscle').value;
       const equipment = body.querySelector('#custom-ex-eq').value.trim();
+      const unilateral = body.querySelector('#custom-ex-unilateral').checked;
       if (!name) {
         showToast('Escribe el nombre del ejercicio');
         return;
       }
-      const newEx = { id: uid('ex'), name, muscle, equipment, custom: true };
+      const newEx = { id: uid('ex'), name, muscle, equipment, unilateral, custom: true };
       state.customExercises.unshift(newEx);
+      if (unilateral) setExerciseUnilateral(state, newEx.id, true);
       persist();
       showToast(`"${name}" añadido`);
       if (onCreated) onCreated(newEx);
@@ -1013,38 +1048,121 @@ function openCreateCustomExerciseModal(onCreated, onCancel) {
   });
 }
 
-function openExerciseLibraryModal() {
+function openExerciseEditModal(exerciseId, { onSaved = null, onBack = null } = {}) {
+  const ex = getExerciseById(state, exerciseId);
+  const customRef = state.customExercises.find((e) => e.id === exerciseId);
   const activeTag = getActiveTag(state);
-  openExercisePickerModal((ex) => {
-    const stats = getExerciseStats(state, ex.id, activeTag.id);
-    const note = getExerciseNote(state, ex.id, activeTag.id);
-    const html = `
+  const stats = getExerciseStats(state, ex.id, activeTag.id);
+  const note = getExerciseNote(state, ex.id, activeTag.id);
+  const unilateral = isExerciseUnilateral(state, ex.id);
+
+  const customFieldsHtml = customRef
+    ? `
+      <div class="form-group">
+        <label class="form-label">Nombre del ejercicio</label>
+        <input id="edit-ex-name" class="input" type="text" value="${esc(customRef.name)}">
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="form-group">
+          <label class="form-label">Grupo muscular</label>
+          <select id="edit-ex-muscle" class="select">
+            ${MUSCLE_GROUPS.map((m) => `<option value="${esc(m)}" ${m === customRef.muscle ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Equipamiento</label>
+          <input id="edit-ex-eq" class="input" type="text" value="${esc(customRef.equipment || '')}">
+        </div>
+      </div>
+    `
+    : `
       <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
         <span class="badge badge-accent">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</span>
         ${renderTagBadgeHtml(activeTag.id)}
       </div>
-      <div class="stats-grid">
-        <div class="stat-tile"><span class="stat-value">${stats.maxWeight} ${unit()}</span><span class="stat-label">Peso máx</span></div>
-        <div class="stat-tile"><span class="stat-value accent">${stats.best1RM} ${unit()}</span><span class="stat-label">1RM est.</span></div>
-        <div class="stat-tile"><span class="stat-value">${stats.totalSets}</span><span class="stat-label">Series</span></div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Nota permanente (${esc(activeTag.name)})</label>
-        <textarea id="lib-ex-note" class="textarea" placeholder="Ej: Altura asiento 3, agarre supino...">${esc(note)}</textarea>
-      </div>
-      <div style="display:flex; gap:10px;">
-        <button class="btn btn-secondary" style="flex:1;" id="btn-lib-back">← Lista</button>
-        <button class="btn btn-primary" style="flex:2;" id="btn-lib-save">Guardar nota</button>
-      </div>
     `;
-    openModal(ex.name, html, (body) => {
-      body.querySelector('#btn-lib-back').addEventListener('click', openExerciseLibraryModal);
-      body.querySelector('#btn-lib-save').addEventListener('click', () => {
-        setExerciseNote(state, ex.id, body.querySelector('#lib-ex-note').value.trim(), activeTag.id);
-        persist();
-        showToast('Nota guardada');
+
+  const html = `
+    ${customFieldsHtml}
+    <div class="stats-grid">
+      <div class="stat-tile"><span class="stat-value">${stats.maxWeight} ${unit()}</span><span class="stat-label">Peso máx</span></div>
+      <div class="stat-tile"><span class="stat-value accent">${stats.best1RM} ${unit()}</span><span class="stat-label">1RM est.</span></div>
+      <div class="stat-tile"><span class="stat-value">${stats.totalSets}</span><span class="stat-label">Series</span></div>
+    </div>
+
+    <div class="card" style="background:var(--surface-2); padding:12px 14px; margin-bottom:14px;">
+      <div class="setting-row" style="padding:0; border-bottom:none;">
+        <div>
+          <div class="setting-title">Ejercicio unilateral <span class="badge-u">U</span></div>
+          <div class="setting-desc">Muestra una U junto al ejercicio y permite apuntar repes de Izquierda y Derecha por separado</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="edit-ex-unilateral" ${unilateral ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Nota permanente (${esc(activeTag.name)})</label>
+      <textarea id="lib-ex-note" class="textarea" placeholder="Ej: Altura asiento 3, agarre supino...">${esc(note)}</textarea>
+    </div>
+    <div style="display:flex; gap:10px;">
+      ${onBack ? '<button class="btn btn-secondary" style="flex:1;" id="btn-lib-back">← Volver</button>' : '<button class="btn btn-secondary" style="flex:1;" id="btn-lib-close">Cancelar</button>'}
+      <button class="btn btn-primary" style="flex:2;" id="btn-lib-save">Guardar</button>
+    </div>
+  `;
+
+  openModal(customRef ? 'Editar ejercicio' : ex.name, html, (body) => {
+    body.querySelector('#btn-lib-back')?.addEventListener('click', onBack);
+    body.querySelector('#btn-lib-close')?.addEventListener('click', closeModal);
+    body.querySelector('#btn-lib-save').addEventListener('click', () => {
+      if (customRef) {
+        const newName = body.querySelector('#edit-ex-name').value.trim();
+        if (!newName) {
+          showToast('El nombre no puede estar vacío');
+          return;
+        }
+        customRef.name = newName;
+        customRef.muscle = body.querySelector('#edit-ex-muscle').value;
+        customRef.equipment = body.querySelector('#edit-ex-eq').value.trim();
+      }
+
+      const isUni = body.querySelector('#edit-ex-unilateral').checked;
+      setExerciseUnilateral(state, ex.id, isUni);
+      const newNote = body.querySelector('#lib-ex-note').value.trim();
+      setExerciseNote(state, ex.id, newNote, activeTag.id);
+
+      // Sync sets inside active workout if this exercise is currently active
+      if (state.activeWorkout) {
+        state.activeWorkout.exercises.forEach((wex) => {
+          if (wex.exerciseId !== ex.id) return;
+          if (newNote) wex.note = newNote;
+          if (isUni) {
+            wex.sets.forEach((s) => {
+              if (s.repsL === undefined) s.repsL = s.reps ?? '';
+              if (s.repsR === undefined) s.repsR = s.reps ?? '';
+            });
+          }
+        });
+      }
+
+      persist();
+      showToast(isUni ? 'Guardado (Unilateral U)' : 'Ejercicio guardado');
+      if (onSaved) onSaved();
+      else {
         closeModal();
-      });
+        render();
+      }
+    });
+  });
+}
+
+function openExerciseLibraryModal() {
+  openExercisePickerModal((ex) => {
+    openExerciseEditModal(ex.id, {
+      onBack: openExerciseLibraryModal,
+      onSaved: openExerciseLibraryModal
     });
   });
 }
@@ -1068,6 +1186,7 @@ function startWorkoutFromRoutine(routine) {
     ? routine.exercises.map((ex) => {
         const prev = getPreviousExerciseLog(state, ex.exerciseId, tagId);
         const tagNote = getExerciseNote(state, ex.exerciseId, tagId);
+        const isUni = isExerciseUnilateral(state, ex.exerciseId);
         return {
           uid: uid('wex'),
           primaryExerciseId: ex.exerciseId,
@@ -1075,13 +1194,22 @@ function startWorkoutFromRoutine(routine) {
           variants: Array.isArray(ex.variants) ? [...ex.variants] : [],
           restSeconds: ex.restSeconds ?? state.settings.defaultRest,
           note: tagId === DEFAULT_TAG_ID ? (ex.note || tagNote) : tagNote,
-          sets: ex.sets.map((s, idx) => ({
-            id: uid('set'),
-            type: s.type || 'N',
-            weight: prev?.sets[idx]?.weight ?? (tagId === DEFAULT_TAG_ID ? (s.weight ?? '') : ''),
-            reps: prev?.sets[idx]?.reps ?? s.reps ?? '',
-            completed: false
-          }))
+          sets: ex.sets.map((s, idx) => {
+            const prevS = prev?.sets[idx];
+            const baseReps = prevS?.reps ?? s.reps ?? '';
+            const setObj = {
+              id: uid('set'),
+              type: s.type || 'N',
+              weight: prevS?.weight ?? (tagId === DEFAULT_TAG_ID ? (s.weight ?? '') : ''),
+              reps: baseReps,
+              completed: false
+            };
+            if (isUni) {
+              setObj.repsL = prevS?.repsL ?? baseReps;
+              setObj.repsR = prevS?.repsR ?? baseReps;
+            }
+            return setObj;
+          })
         };
       })
     : [];
@@ -1151,6 +1279,7 @@ function renderActiveWorkout() {
     ? wk.exercises
         .map((ex, exIdx) => {
           const info = getExerciseById(state, ex.exerciseId);
+          const isUni = isExerciseUnilateral(state, ex.exerciseId);
           const primaryId = ex.primaryExerciseId || ex.exerciseId;
           const isSwappedVariant = ex.exerciseId !== primaryId;
           const primaryInfo = isSwappedVariant ? getExerciseById(state, primaryId) : null;
@@ -1163,18 +1292,43 @@ function renderActiveWorkout() {
               if (s.type === 'N') normalCounter += 1;
               const setBadgeText = s.type === 'N' ? normalCounter : s.type;
               const prevSet = prevLog?.sets[sIdx];
-              const prevText = prevSet ? `${prevSet.weight}×${prevSet.reps}` : '—';
+              let prevText = '—';
+              let prevL = '';
+              let prevR = '';
+              if (prevSet) {
+                if (prevSet.repsL !== undefined || prevSet.repsR !== undefined) {
+                  prevL = prevSet.repsL ?? prevSet.reps ?? '';
+                  prevR = prevSet.repsR ?? prevSet.reps ?? '';
+                  prevText = `${prevSet.weight}×${prevL}/${prevR}`;
+                } else {
+                  prevL = prevSet.reps ?? '';
+                  prevR = prevSet.reps ?? '';
+                  prevText = `${prevSet.weight}×${prevSet.reps}`;
+                }
+              }
+
+              const curL = s.repsL !== undefined ? s.repsL : (s.reps === '' ? '' : s.reps);
+              const curR = s.repsR !== undefined ? s.repsR : (s.reps === '' ? '' : s.reps);
+
+              const repsInputsHtml = isUni
+                ? `
+                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="I" aria-label="Repeticiones izquierda" data-field="repsL" value="${curL === '' ? '' : esc(curL)}">
+                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="D" aria-label="Repeticiones derecha" data-field="repsR" value="${curR === '' ? '' : esc(curR)}">
+                `
+                : `
+                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Repeticiones" data-field="reps" value="${s.reps === '' ? '' : esc(s.reps)}">
+                `;
 
               return `
-                <div class="set-row ${s.completed ? 'completed' : ''}" data-ex-idx="${exIdx}" data-set-idx="${sIdx}">
+                <div class="set-row ${isUni ? 'unilateral' : ''} ${s.completed ? 'completed' : ''}" data-ex-idx="${exIdx}" data-set-idx="${sIdx}">
                   <button class="set-type-btn type-${esc(s.type)}" data-act="cycle-type" title="Cambiar tipo de serie (Normal / Calentamiento / Drop / Fallo)">
                     ${setBadgeText}
                   </button>
-                  <button class="set-prev" data-act="copy-prev" data-pw="${prevSet?.weight ?? ''}" data-pr="${prevSet?.reps ?? ''}" title="Toca para copiar marca anterior (${esc(wkTag.name)})" style="text-align:left;">
+                  <button class="set-prev" data-act="copy-prev" data-pw="${prevSet?.weight ?? ''}" data-pr="${prevSet?.reps ?? ''}" data-pl="${prevL}" data-prr="${prevR}" title="Toca para copiar marca anterior (${esc(wkTag.name)})" style="text-align:left;">
                     ${esc(prevText)}
                   </button>
-                  <input class="set-input" type="number" step="any" inputmode="decimal" placeholder="0" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
-                  <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="0" data-field="reps" value="${s.reps === '' ? '' : esc(s.reps)}">
+                  <input class="set-input" type="number" step="any" inputmode="decimal" placeholder="0" aria-label="Peso" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
+                  ${repsInputsHtml}
                   <button class="set-check-btn" data-act="toggle-set" aria-label="Marcar serie completada">
                     ✓
                   </button>
@@ -1187,7 +1341,9 @@ function renderActiveWorkout() {
             <article class="ex-card" data-ex-idx="${exIdx}">
               <div class="ex-card-head">
                 <div style="min-width:0; flex:1;">
-                  <h3 class="ex-card-title">${esc(info.name)}</h3>
+                  <button class="ex-title-btn" data-act="edit-ex" data-ex-idx="${exIdx}" title="Editar ejercicio (unilateral / nota)">
+                    <h3 class="ex-card-title">${esc(info.name)}${renderUnilateralBadge(ex.exerciseId)}</h3>
+                  </button>
                   ${
                     isSwappedVariant
                       ? `<div class="variant-origin-note">⇄ Variante de: ${esc(primaryInfo.name)}</div>`
@@ -1212,11 +1368,11 @@ function renderActiveWorkout() {
 
               <textarea class="ex-note-box" rows="1" placeholder="Nota en ${esc(wkTag.name)} (asiento, inclinación, agarre...)" data-act="ex-note" data-ex-idx="${exIdx}">${esc(ex.note || '')}</textarea>
 
-              <div class="sets-header">
+              <div class="sets-header ${isUni ? 'unilateral' : ''}">
                 <span>Set</span>
-                <span>Ant. (${esc(wkTag.name.slice(0, 8))})</span>
+                <span>${isUni ? 'Ant.' : 'Anterior'}</span>
                 <span>${unit().toUpperCase()}</span>
-                <span>Reps</span>
+                ${isUni ? '<span>Izq</span><span>Der</span>' : '<span>Reps</span>'}
                 <span>OK</span>
               </div>
 
@@ -1335,8 +1491,15 @@ function bindActiveWorkoutEvents() {
   document.getElementById('wk-add-exercise').addEventListener('click', () => {
     openExercisePickerModal((picked) => {
       const prev = getPreviousExerciseLog(state, picked.id, wkTagId);
+      const isUni = isExerciseUnilateral(state, picked.id);
       const w = prev?.sets[0]?.weight ?? '';
       const r = prev?.sets[0]?.reps ?? 10;
+      const rL = prev?.sets[0]?.repsL ?? r;
+      const rR = prev?.sets[0]?.repsR ?? r;
+      const makeSet = () =>
+        isUni
+          ? { id: uid('set'), type: 'N', weight: w, reps: r, repsL: rL, repsR: rR, completed: false }
+          : { id: uid('set'), type: 'N', weight: w, reps: r, completed: false };
       wk.exercises.push({
         uid: uid('wex'),
         primaryExerciseId: picked.id,
@@ -1344,11 +1507,7 @@ function bindActiveWorkoutEvents() {
         variants: [],
         restSeconds: state.settings.defaultRest,
         note: getExerciseNote(state, picked.id, wkTagId),
-        sets: [
-          { id: uid('set'), type: 'N', weight: w, reps: r, completed: false },
-          { id: uid('set'), type: 'N', weight: w, reps: r, completed: false },
-          { id: uid('set'), type: 'N', weight: w, reps: r, completed: false }
-        ]
+        sets: [makeSet(), makeSet(), makeSet()]
       });
       persist();
       closeModal();
@@ -1357,6 +1516,19 @@ function bindActiveWorkoutEvents() {
   });
 
   // Exercise-level controls
+  $workoutOverlay.querySelectorAll('[data-act="edit-ex"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.exIdx);
+      const ex = wk.exercises[idx];
+      if (!ex) return;
+      openExerciseEditModal(ex.exerciseId, {
+        onSaved: () => {
+          closeModal();
+          renderActiveWorkout();
+        }
+      });
+    });
+  });
   $workoutOverlay.querySelectorAll('[data-act="ex-note"]').forEach((ta) => {
     const autoResize = () => {
       ta.style.height = 'auto';
@@ -1427,14 +1599,20 @@ function bindActiveWorkoutEvents() {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.exIdx);
       const ex = wk.exercises[idx];
+      const isUni = isExerciseUnilateral(state, ex.exerciseId);
       const last = ex.sets[ex.sets.length - 1] || { weight: '', reps: 10, type: 'N' };
-      ex.sets.push({
+      const nextSet = {
         id: uid('set'),
         type: 'N',
         weight: last.weight,
         reps: last.reps,
         completed: false
-      });
+      };
+      if (isUni) {
+        nextSet.repsL = last.repsL ?? last.reps;
+        nextSet.repsR = last.repsR ?? last.reps;
+      }
+      ex.sets.push(nextSet);
       persist();
       renderActiveWorkout();
     });
@@ -1472,16 +1650,26 @@ function bindActiveWorkoutEvents() {
     row.querySelector('[data-act="copy-prev"]').addEventListener('click', (e) => {
       const pw = e.currentTarget.dataset.pw;
       const pr = e.currentTarget.dataset.pr;
-      if (!pw && !pr) return;
+      const pl = e.currentTarget.dataset.pl;
+      const prr = e.currentTarget.dataset.prr;
+      if (!pw && !pr && !pl && !prr) return;
       setObj.weight = pw;
       setObj.reps = pr;
+      if (isExerciseUnilateral(state, ex.exerciseId)) {
+        setObj.repsL = pl !== '' ? pl : pr;
+        setObj.repsR = prr !== '' ? prr : pr;
+      }
       persist();
       renderActiveWorkout();
     });
 
     row.querySelectorAll('.set-input').forEach((inp) => {
       inp.addEventListener('input', () => {
-        setObj[inp.dataset.field] = inp.value;
+        const field = inp.dataset.field;
+        setObj[field] = inp.value;
+        if (field === 'repsL' || field === 'repsR') {
+          setObj.reps = getEffectiveSetReps(setObj);
+        }
         persist();
         updateLiveMetricsUI();
       });
@@ -1500,7 +1688,7 @@ function bindActiveWorkoutEvents() {
 
         if (setObj.type !== 'W') {
           const prevBest = getBest1RMForExercise(state, ex.exerciseId, wkTagId);
-          const current1RM = estimate1RM(setObj.weight, setObj.reps);
+          const current1RM = estimate1RM(setObj.weight, getEffectiveSetReps(setObj));
           if (prevBest > 0 && current1RM > prevBest) {
             const tagName = getTagById(state, wkTagId).name;
             const suffix = wkTagId !== DEFAULT_TAG_ID ? ` [${tagName}]` : '';
@@ -1541,11 +1729,20 @@ function openSwapVariantModal(wk, exIdx) {
 
     // Load variant's previous sets (strictly in current tag) into uncompleted sets
     const prev = getPreviousExerciseLog(state, newExerciseId, wkTagId);
+    const isNewUni = isExerciseUnilateral(state, newExerciseId);
     ex.note = getExerciseNote(state, newExerciseId, wkTagId);
     ex.sets.forEach((s, idx) => {
       if (!s.completed) {
-        s.weight = prev?.sets[idx]?.weight ?? '';
-        s.reps = prev?.sets[idx]?.reps ?? s.reps;
+        const prevS = prev?.sets[idx];
+        s.weight = prevS?.weight ?? '';
+        s.reps = prevS?.reps ?? s.reps;
+        if (isNewUni) {
+          s.repsL = prevS?.repsL ?? s.reps;
+          s.repsR = prevS?.repsR ?? s.reps;
+        } else {
+          delete s.repsL;
+          delete s.repsR;
+        }
       }
     });
 
@@ -1684,7 +1881,7 @@ function openFinishWorkoutModal() {
     let sessionBest = 0;
     for (const s of ex.sets) {
       if (s.completed && s.type !== 'W') {
-        const rm = estimate1RM(s.weight, s.reps);
+        const rm = estimate1RM(s.weight, getEffectiveSetReps(s));
         if (rm > sessionBest) sessionBest = rm;
       }
     }
@@ -1766,18 +1963,29 @@ function openFinishWorkoutModal() {
         completedSets,
         prCount: prs.length,
         note,
-        exercises: wk.exercises.map((ex) => ({
-          exerciseId: ex.exerciseId,
-          primaryExerciseId: ex.primaryExerciseId || ex.exerciseId,
-          restSeconds: ex.restSeconds,
-          note: ex.note || '',
-          sets: ex.sets.map((s) => ({
-            type: s.type,
-            weight: Number(s.weight) || 0,
-            reps: Number(s.reps) || 0,
-            completed: Boolean(s.completed)
-          }))
-        }))
+        exercises: wk.exercises.map((ex) => {
+          const isUni = isExerciseUnilateral(state, ex.exerciseId);
+          return {
+            exerciseId: ex.exerciseId,
+            primaryExerciseId: ex.primaryExerciseId || ex.exerciseId,
+            unilateral: isUni,
+            restSeconds: ex.restSeconds,
+            note: ex.note || '',
+            sets: ex.sets.map((s) => {
+              const saved = {
+                type: s.type,
+                weight: Number(s.weight) || 0,
+                reps: getEffectiveSetReps(s),
+                completed: Boolean(s.completed)
+              };
+              if (isUni) {
+                saved.repsL = Number(s.repsL !== undefined ? s.repsL : s.reps) || 0;
+                saved.repsR = Number(s.repsR !== undefined ? s.repsR : s.reps) || 0;
+              }
+              return saved;
+            })
+          };
+        })
       };
 
       state.history.unshift(logEntry);
@@ -1913,15 +2121,20 @@ function renderHistoryTab() {
               if (!completed.length) return '';
               const info = getExerciseById(state, ex.exerciseId);
               const wasVariant = ex.primaryExerciseId && ex.primaryExerciseId !== ex.exerciseId;
+              const showUniBadge = ex.unilateral || isExerciseUnilateral(state, ex.exerciseId);
               const pills = completed
                 .map((s) => {
                   const prefix = s.type && s.type !== 'N' ? `[${s.type}] ` : '';
-                  return `<span class="history-set-pill">${prefix}${s.weight}${unit()} × ${s.reps}</span>`;
+                  const repsStr =
+                    s.repsL !== undefined && s.repsR !== undefined
+                      ? `${s.repsL}I/${s.repsR}D`
+                      : `${s.reps}`;
+                  return `<span class="history-set-pill">${prefix}${s.weight}${unit()} × ${repsStr}</span>`;
                 })
                 .join('');
               return `
                 <div class="history-detail-ex">
-                  <h4>${esc(info.name)} ${wasVariant ? '<span style="font-size:0.72rem; color:#7dd3fc; font-weight:600;">⇄ Variante</span>' : ''}</h4>
+                  <h4>${esc(info.name)}${showUniBadge ? '<span class="badge-u" title="Ejercicio unilateral">U</span>' : ''} ${wasVariant ? '<span style="font-size:0.72rem; color:#7dd3fc; font-weight:600;">⇄ Variante</span>' : ''}</h4>
                   ${ex.note ? `<p class="history-detail-note">“${esc(ex.note)}”</p>` : ''}
                   <div class="history-sets-inline">${pills}</div>
                 </div>
@@ -2067,7 +2280,7 @@ function renderProgressTab() {
             ${loggedExercises
               .map(
                 (e) =>
-                  `<option value="${esc(e.id)}" ${e.id === selectedProgressExerciseId ? 'selected' : ''}>${esc(e.name)}</option>`
+                  `<option value="${esc(e.id)}" ${e.id === selectedProgressExerciseId ? 'selected' : ''}>${esc(e.name)}${isExerciseUnilateral(state, e.id) ? ' (U)' : ''}</option>`
               )
               .join('')}
            </optgroup>`
@@ -2077,7 +2290,7 @@ function renderProgressTab() {
       ${otherExercises
         .map(
           (e) =>
-            `<option value="${esc(e.id)}" ${e.id === selectedProgressExerciseId ? 'selected' : ''}>${esc(e.name)}</option>`
+            `<option value="${esc(e.id)}" ${e.id === selectedProgressExerciseId ? 'selected' : ''}>${esc(e.name)}${isExerciseUnilateral(state, e.id) ? ' (U)' : ''}</option>`
         )
         .join('')}
     </optgroup>
@@ -2397,7 +2610,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      DragonGymApp v1.2 · PWA Offline-First
+      DragonGymApp v1.3 · PWA Offline-First
     </div>
   `;
 

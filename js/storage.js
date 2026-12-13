@@ -233,6 +233,7 @@ export function createDefaultState() {
     tags: createStarterTags(),
     customExercises: [],
     exerciseNotes: {},
+    exerciseMeta: {},
     routines: createStarterRoutines(),
     history: [],
     activeWorkout: null
@@ -285,6 +286,7 @@ function normalizeState(parsed) {
     tags,
     customExercises: Array.isArray(parsed.customExercises) ? parsed.customExercises : [],
     exerciseNotes: parsed.exerciseNotes || {},
+    exerciseMeta: parsed.exerciseMeta || {},
     routines,
     history,
     activeWorkout
@@ -344,6 +346,37 @@ export function setExerciseNote(state, exerciseId, note, tagId = DEFAULT_TAG_ID)
   const tid = tagId || DEFAULT_TAG_ID;
   const key = tid === DEFAULT_TAG_ID ? exerciseId : `${exerciseId}::${tid}`;
   state.exerciseNotes[key] = note;
+}
+
+export function isExerciseUnilateral(state, exerciseId) {
+  if (state.exerciseMeta && state.exerciseMeta[exerciseId]?.unilateral !== undefined) {
+    return Boolean(state.exerciseMeta[exerciseId].unilateral);
+  }
+  const custom = state.customExercises.find((e) => e.id === exerciseId);
+  return Boolean(custom?.unilateral);
+}
+
+export function setExerciseUnilateral(state, exerciseId, unilateral) {
+  if (!state.exerciseMeta) state.exerciseMeta = {};
+  state.exerciseMeta[exerciseId] = {
+    ...(state.exerciseMeta[exerciseId] || {}),
+    unilateral: Boolean(unilateral)
+  };
+  const custom = state.customExercises.find((e) => e.id === exerciseId);
+  if (custom) custom.unilateral = Boolean(unilateral);
+}
+
+export function getEffectiveSetReps(setObj) {
+  if (setObj && (setObj.repsL !== undefined || setObj.repsR !== undefined)) {
+    const l = Number(setObj.repsL);
+    const r = Number(setObj.repsR);
+    const hasL = setObj.repsL !== '' && setObj.repsL !== undefined && Number.isFinite(l);
+    const hasR = setObj.repsR !== '' && setObj.repsR !== undefined && Number.isFinite(r);
+    if (hasL && hasR) return Math.round(((l + r) / 2) * 10) / 10;
+    if (hasL) return l;
+    if (hasR) return r;
+  }
+  return Number(setObj?.reps) || 0;
 }
 
 // ---------- Exercises Helpers ----------
@@ -406,7 +439,7 @@ export function getBest1RMForExercise(state, exerciseId, tagId = DEFAULT_TAG_ID)
       if (ex.exerciseId !== exerciseId) continue;
       for (const s of ex.sets) {
         if (!s.completed || s.type === 'W') continue;
-        const rm = estimate1RM(s.weight, s.reps);
+        const rm = estimate1RM(s.weight, getEffectiveSetReps(s));
         if (rm > best) best = rm;
       }
     }
@@ -435,7 +468,7 @@ export function getExerciseStats(state, exerciseId, tagId = DEFAULT_TAG_ID) {
 
     for (const s of completed) {
       const w = Number(s.weight) || 0;
-      const r = Number(s.reps) || 0;
+      const r = getEffectiveSetReps(s);
       const rm = s.type === 'W' ? 0 : estimate1RM(w, r);
       const vol = Math.max(0, w) * r;
 
