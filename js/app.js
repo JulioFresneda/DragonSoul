@@ -38,6 +38,7 @@ let historySearchQuery = '';
 let historyPageLimit = 25;
 let toastTimeout = null;
 let routineDraft = null;
+let lastAddedSetId = null;
 
 // ---------- DOM References ----------
 const $main = document.getElementById('app-main');
@@ -75,6 +76,9 @@ function unit() {
 function showToast(msg) {
   $toast.textContent = msg;
   $toast.classList.remove('hidden');
+  $toast.style.animation = 'none';
+  void $toast.offsetWidth;
+  $toast.style.animation = '';
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => {
     $toast.classList.add('hidden');
@@ -179,11 +183,13 @@ $modalBackdrop.addEventListener('click', (e) => {
 restTimer.onTick = (info) => {
   if (!info) {
     $restBar.classList.add('hidden');
+    $restCountdown.classList.remove('ending-soon');
     return;
   }
   $restBar.classList.remove('hidden');
   $restLabel.textContent = `Descanso · ${info.label}`;
   $restCountdown.textContent = formatSeconds(info.remainingSec);
+  $restCountdown.classList.toggle('ending-soon', info.remainingSec <= 5);
   $restFill.style.width = `${info.pct}%`;
 };
 
@@ -207,11 +213,19 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- Navigation ----------
+function triggerMainViewAnimation() {
+  $main.classList.remove('view-animate');
+  void $main.offsetWidth;
+  $main.classList.add('view-animate');
+}
+
 $navItems.forEach((btn) => {
   btn.addEventListener('click', () => {
+    const changed = currentTab !== btn.dataset.tab;
     currentTab = btn.dataset.tab;
     $navItems.forEach((n) => n.classList.toggle('active', n.dataset.tab === currentTab));
     render();
+    if (changed) triggerMainViewAnimation();
   });
 });
 
@@ -1322,7 +1336,7 @@ function renderActiveWorkout() {
                 `;
 
               return `
-                <div class="set-row ${isUni ? 'unilateral' : ''} ${s.completed ? 'completed' : ''}" data-ex-idx="${exIdx}" data-set-idx="${sIdx}">
+                <div class="set-row ${isUni ? 'unilateral' : ''} ${s.completed ? 'completed' : ''} ${s.id === lastAddedSetId ? 'just-added' : ''}" data-ex-idx="${exIdx}" data-set-idx="${sIdx}">
                   <button class="set-type-btn type-${esc(s.type)}" data-act="cycle-type" title="Cambiar tipo de serie (Normal / Calentamiento / Drop / Fallo)">
                     ${setBadgeText}
                   </button>
@@ -1443,6 +1457,7 @@ function renderActiveWorkout() {
   `;
 
   bindActiveWorkoutEvents();
+  lastAddedSetId = null;
 }
 
 function bindActiveWorkoutEvents() {
@@ -1614,6 +1629,7 @@ function bindActiveWorkoutEvents() {
         nextSet.repsL = last.repsL ?? last.reps;
         nextSet.repsR = last.repsR ?? last.reps;
       }
+      lastAddedSetId = nextSet.id;
       ex.sets.push(nextSet);
       persist();
       renderActiveWorkout();
@@ -1681,6 +1697,12 @@ function bindActiveWorkoutEvents() {
       const nowCompleted = !setObj.completed;
       setObj.completed = nowCompleted;
       row.classList.toggle('completed', nowCompleted);
+      if (nowCompleted) {
+        row.classList.remove('just-completed');
+        void row.offsetWidth;
+        row.classList.add('just-completed');
+        setTimeout(() => row.classList.remove('just-completed'), 460);
+      }
       persist();
       updateLiveMetricsUI();
 
@@ -2338,7 +2360,7 @@ function renderProgressTab() {
               <span style="color:var(--text-muted); font-variant-numeric:tabular-nums;">${sets} ${sets === 1 ? 'serie' : 'series'}</span>
             </div>
             <div style="height:8px; background:var(--surface-2); border-radius:999px; overflow:hidden;">
-              <div style="height:100%; width:${Math.round((sets / maxMuscleSets) * 100)}%; background:var(--accent-gradient); border-radius:999px;"></div>
+              <div class="muscle-bar-fill" style="height:100%; width:${Math.round((sets / maxMuscleSets) * 100)}%; background:var(--accent-gradient); border-radius:999px;"></div>
             </div>
           </div>
         `
@@ -2463,10 +2485,10 @@ function renderLineChartSVG(timeline, metric) {
       const showLabel = coords.length <= 6 || isEdge || (isPeak && Math.abs(c.x - coords[0].x) > 45 && Math.abs(c.x - coords[coords.length - 1].x) > 45);
       const dateStr = new Date(c.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: coords.length > 15 ? '2-digit' : undefined });
       return `
-        ${showDot ? `<circle cx="${c.x}" cy="${c.y}" r="${coords.length > 24 ? 3.8 : 4.2}" fill="#0099ff" stroke="#070a12" stroke-width="1.8"/>` : ''}
+        ${showDot ? `<circle class="chart-dot-anim" cx="${c.x}" cy="${c.y}" r="${coords.length > 24 ? 3.8 : 4.2}" fill="#0099ff" stroke="#070a12" stroke-width="1.8"/>` : ''}
         ${
           showLabel
-            ? `<text x="${c.x}" y="${c.y - 9}" text-anchor="middle" fill="#f3f5f9" font-size="10" font-weight="700">${c.val}</text>
+            ? `<text class="chart-dot-anim" x="${c.x}" y="${c.y - 9}" text-anchor="middle" fill="#f3f5f9" font-size="10" font-weight="700">${c.val}</text>
                <text x="${c.x}" y="${H - 8}" text-anchor="middle" fill="#626e85" font-size="9.5">${dateStr}</text>`
             : ''
         }
@@ -2483,8 +2505,8 @@ function renderLineChartSVG(timeline, metric) {
         </linearGradient>
       </defs>
       ${gridLines}
-      ${coords.length > 1 ? `<polygon points="${area}" fill="url(#chartAreaGrad)"/>` : ''}
-      ${coords.length > 1 ? `<polyline points="${polyline}" fill="none" stroke="#0099ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+      ${coords.length > 1 ? `<polygon class="chart-area-anim" points="${area}" fill="url(#chartAreaGrad)"/>` : ''}
+      ${coords.length > 1 ? `<polyline class="chart-line-anim" points="${polyline}" fill="none" stroke="#0099ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
       ${pointsHtml}
     </svg>
   `;
@@ -2612,7 +2634,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      Dragon Soul v1.4 · PWA Offline-First
+      Dragon Soul v1.5 · PWA Offline-First
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
       </div>
