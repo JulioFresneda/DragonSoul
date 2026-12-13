@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dragongym-v1';
+const CACHE_NAME = 'dragongym-v2';
 const ASSETS = [
   './',
   './index.html',

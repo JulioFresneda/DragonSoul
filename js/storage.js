@@ -2,8 +2,26 @@ import { DEFAULT_EXERCISES } from './exercises.js';
 
 const STORAGE_KEY = 'dragongym_state_v1';
 
+export const DEFAULT_TAG_ID = 'default';
+
+export const TAG_COLORS = [
+  '#f97316',
+  '#38bdf8',
+  '#10b981',
+  '#a855f7',
+  '#f43f5e',
+  '#eab308',
+  '#14b8a6'
+];
+
 export function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function createStarterTags() {
+  return [
+    { id: DEFAULT_TAG_ID, name: 'Gym habitual', color: '#f97316' }
+  ];
 }
 
 function createStarterRoutines() {
@@ -15,6 +33,7 @@ function createStarterRoutines() {
       exercises: [
         {
           exerciseId: 'press-banca-barra',
+          variants: ['press-banca-mancuernas', 'press-pecho-maquina'],
           restSeconds: 120,
           note: 'Retracción escapular y bajada controlada',
           sets: [
@@ -26,6 +45,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'press-inclinado-mancuernas',
+          variants: ['press-inclinado-barra'],
           restSeconds: 90,
           note: 'Banco a 30 grados',
           sets: [
@@ -36,6 +56,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'aperturas-polea',
+          variants: ['aperturas-maquina', 'aperturas-mancuernas'],
           restSeconds: 75,
           note: 'Aguantar 1s en máxima contracción',
           sets: [
@@ -46,6 +67,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'extension-triceps-cuerda',
+          variants: ['extension-triceps-barra'],
           restSeconds: 60,
           note: 'Codos pegados al cuerpo',
           sets: [
@@ -56,6 +78,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'press-frances',
+          variants: ['extension-trasnuca-polea'],
           restSeconds: 75,
           note: '',
           sets: [
@@ -73,6 +96,7 @@ function createStarterRoutines() {
       exercises: [
         {
           exerciseId: 'jalon-pecho',
+          variants: ['dominadas', 'jalon-agarre-cerrado'],
           restSeconds: 90,
           note: 'Llevar barra a la parte alta del pecho',
           sets: [
@@ -84,6 +108,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'remo-gironda',
+          variants: ['remo-maquina', 'remo-barra'],
           restSeconds: 90,
           note: 'Sin balancear el torso',
           sets: [
@@ -94,6 +119,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'remo-mancuerna',
+          variants: ['remo-t'],
           restSeconds: 75,
           note: '',
           sets: [
@@ -104,6 +130,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'curl-biceps-barra',
+          variants: ['curl-biceps-mancuernas', 'curl-polea-baja'],
           restSeconds: 60,
           note: '',
           sets: [
@@ -114,6 +141,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'curl-martillo',
+          variants: ['curl-inclinado'],
           restSeconds: 60,
           note: '',
           sets: [
@@ -131,6 +159,7 @@ function createStarterRoutines() {
       exercises: [
         {
           exerciseId: 'sentadilla-barra',
+          variants: ['sentadilla-hack', 'sentadilla-multipower'],
           restSeconds: 150,
           note: 'Profundidad paralela o mayor',
           sets: [
@@ -142,6 +171,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'prensa-piernas',
+          variants: ['zancadas-bulgaras'],
           restSeconds: 120,
           note: 'Pies a anchura de hombros',
           sets: [
@@ -152,6 +182,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'curl-femoral-sentado',
+          variants: ['curl-femoral-tumbado'],
           restSeconds: 75,
           note: '',
           sets: [
@@ -162,6 +193,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'press-hombro-mancuernas',
+          variants: ['press-hombro-maquina', 'press-militar-barra'],
           restSeconds: 90,
           note: '',
           sets: [
@@ -172,6 +204,7 @@ function createStarterRoutines() {
         },
         {
           exerciseId: 'elevaciones-laterales',
+          variants: ['elevaciones-laterales-polea'],
           restSeconds: 60,
           note: 'Subida controlada hasta altura de hombro',
           sets: [
@@ -187,20 +220,74 @@ function createStarterRoutines() {
 
 export function createDefaultState() {
   return {
-    version: 1,
+    version: 2,
     settings: {
       unit: 'kg',
       defaultRest: 90,
       soundEnabled: true,
       vibrateEnabled: true,
       wakeLockEnabled: true,
-      barWeight: 20
+      barWeight: 20,
+      activeTagId: DEFAULT_TAG_ID
     },
+    tags: createStarterTags(),
     customExercises: [],
     exerciseNotes: {},
     routines: createStarterRoutines(),
     history: [],
     activeWorkout: null
+  };
+}
+
+function normalizeState(parsed) {
+  const defaults = createDefaultState();
+  const tags = Array.isArray(parsed.tags) && parsed.tags.length ? parsed.tags : defaults.tags;
+  if (!tags.some((t) => t.id === DEFAULT_TAG_ID)) {
+    tags.unshift({ id: DEFAULT_TAG_ID, name: 'Gym habitual', color: '#f97316' });
+  }
+
+  const routines = (Array.isArray(parsed.routines) ? parsed.routines : defaults.routines).map((rt) => ({
+    ...rt,
+    exercises: (rt.exercises || []).map((ex) => ({
+      ...ex,
+      variants: Array.isArray(ex.variants) ? ex.variants : []
+    }))
+  }));
+
+  const history = (Array.isArray(parsed.history) ? parsed.history : []).map((w) => ({
+    ...w,
+    tagId: w.tagId || DEFAULT_TAG_ID
+  }));
+
+  const settings = { ...defaults.settings, ...(parsed.settings || {}) };
+  if (!tags.some((t) => t.id === settings.activeTagId)) {
+    settings.activeTagId = DEFAULT_TAG_ID;
+  }
+
+  let activeWorkout = parsed.activeWorkout || null;
+  if (activeWorkout) {
+    activeWorkout = {
+      ...activeWorkout,
+      tagId: activeWorkout.tagId || DEFAULT_TAG_ID,
+      exercises: (activeWorkout.exercises || []).map((ex) => ({
+        ...ex,
+        primaryExerciseId: ex.primaryExerciseId || ex.exerciseId,
+        variants: Array.isArray(ex.variants) ? ex.variants : []
+      }))
+    };
+  }
+
+  return {
+    ...defaults,
+    ...parsed,
+    version: 2,
+    settings,
+    tags,
+    customExercises: Array.isArray(parsed.customExercises) ? parsed.customExercises : [],
+    exerciseNotes: parsed.exerciseNotes || {},
+    routines,
+    history,
+    activeWorkout
   };
 }
 
@@ -212,18 +299,7 @@ export function loadState() {
       saveState(fresh);
       return fresh;
     }
-    const parsed = JSON.parse(raw);
-    const defaults = createDefaultState();
-    return {
-      ...defaults,
-      ...parsed,
-      settings: { ...defaults.settings, ...(parsed.settings || {}) },
-      customExercises: Array.isArray(parsed.customExercises) ? parsed.customExercises : [],
-      exerciseNotes: parsed.exerciseNotes || {},
-      routines: Array.isArray(parsed.routines) ? parsed.routines : defaults.routines,
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-      activeWorkout: parsed.activeWorkout || null
-    };
+    return normalizeState(JSON.parse(raw));
   } catch (err) {
     console.error('Error loading state:', err);
     return createDefaultState();
@@ -238,6 +314,39 @@ export function saveState(state) {
   }
 }
 
+// ---------- Tags Helpers ----------
+export function getTagById(state, tagId) {
+  const id = tagId || DEFAULT_TAG_ID;
+  return (
+    state.tags.find((t) => t.id === id) ||
+    state.tags.find((t) => t.id === DEFAULT_TAG_ID) || {
+      id: DEFAULT_TAG_ID,
+      name: 'Gym habitual',
+      color: '#f97316'
+    }
+  );
+}
+
+export function getActiveTag(state) {
+  return getTagById(state, state.settings.activeTagId);
+}
+
+export function getExerciseNote(state, exerciseId, tagId = DEFAULT_TAG_ID) {
+  const tid = tagId || DEFAULT_TAG_ID;
+  if (tid !== DEFAULT_TAG_ID) {
+    const tagSpecific = state.exerciseNotes[`${exerciseId}::${tid}`];
+    if (tagSpecific !== undefined) return tagSpecific;
+  }
+  return state.exerciseNotes[exerciseId] || '';
+}
+
+export function setExerciseNote(state, exerciseId, note, tagId = DEFAULT_TAG_ID) {
+  const tid = tagId || DEFAULT_TAG_ID;
+  const key = tid === DEFAULT_TAG_ID ? exerciseId : `${exerciseId}::${tid}`;
+  state.exerciseNotes[key] = note;
+}
+
+// ---------- Exercises Helpers ----------
 export function getAllExercises(state) {
   return [...state.customExercises, ...DEFAULT_EXERCISES];
 }
@@ -262,8 +371,20 @@ export function estimate1RM(weight, reps) {
   return Math.round(w * (1 + r / 30) * 10) / 10;
 }
 
-export function getPreviousExerciseLog(state, exerciseId) {
+function matchesTag(workout, tagId) {
+  if (!tagId || tagId === 'all') return true;
+  return (workout.tagId || DEFAULT_TAG_ID) === tagId;
+}
+
+/**
+ * Returns the latest completed sets for an exercise strictly within the given tagId.
+ * Keeping tag histories completely isolated prevents weights from another gym/bench
+ * from mixing with your primary progression.
+ */
+export function getPreviousExerciseLog(state, exerciseId, tagId = DEFAULT_TAG_ID) {
+  const targetTag = tagId || DEFAULT_TAG_ID;
   for (const workout of state.history) {
+    if (!matchesTag(workout, targetTag)) continue;
     const found = workout.exercises.find((ex) => ex.exerciseId === exerciseId);
     if (found && found.sets.some((s) => s.completed)) {
       return {
@@ -276,13 +397,15 @@ export function getPreviousExerciseLog(state, exerciseId) {
   return null;
 }
 
-export function getBest1RMForExercise(state, exerciseId) {
+export function getBest1RMForExercise(state, exerciseId, tagId = DEFAULT_TAG_ID) {
+  const targetTag = tagId || DEFAULT_TAG_ID;
   let best = 0;
   for (const workout of state.history) {
+    if (!matchesTag(workout, targetTag)) continue;
     for (const ex of workout.exercises) {
       if (ex.exerciseId !== exerciseId) continue;
       for (const s of ex.sets) {
-        if (!s.completed) continue;
+        if (!s.completed || s.type === 'W') continue;
         const rm = estimate1RM(s.weight, s.reps);
         if (rm > best) best = rm;
       }
@@ -291,7 +414,7 @@ export function getBest1RMForExercise(state, exerciseId) {
   return best;
 }
 
-export function getExerciseStats(state, exerciseId) {
+export function getExerciseStats(state, exerciseId, tagId = DEFAULT_TAG_ID) {
   let maxWeight = 0;
   let best1RM = 0;
   let bestSetVolume = 0;
@@ -300,6 +423,7 @@ export function getExerciseStats(state, exerciseId) {
 
   const chronological = [...state.history].reverse();
   for (const workout of chronological) {
+    if (!matchesTag(workout, tagId)) continue;
     const ex = workout.exercises.find((e) => e.exerciseId === exerciseId);
     if (!ex) continue;
     const completed = ex.sets.filter((s) => s.completed);
@@ -312,7 +436,7 @@ export function getExerciseStats(state, exerciseId) {
     for (const s of completed) {
       const w = Number(s.weight) || 0;
       const r = Number(s.reps) || 0;
-      const rm = estimate1RM(w, r);
+      const rm = s.type === 'W' ? 0 : estimate1RM(w, r);
       const vol = w * r;
 
       totalSets += 1;
@@ -326,6 +450,7 @@ export function getExerciseStats(state, exerciseId) {
 
     timeline.push({
       date: workout.finishedAt || workout.startedAt,
+      tagId: workout.tagId || DEFAULT_TAG_ID,
       maxWeight: sessionMaxW,
       best1RM: sessionBest1RM,
       volume: Math.round(sessionVolume)
@@ -342,7 +467,7 @@ export function getLastTrainedDateForRoutine(state, routineId) {
 
 export function getWorkoutsThisWeek(state) {
   const now = new Date();
-  const day = (now.getDay() + 6) % 7; // Monday = 0
+  const day = (now.getDay() + 6) % 7;
   const monday = new Date(now);
   monday.setHours(0, 0, 0, 0);
   monday.setDate(now.getDate() - day);

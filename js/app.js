@@ -1,9 +1,15 @@
 import { MUSCLE_GROUPS } from './exercises.js';
 import {
+  DEFAULT_TAG_ID,
+  TAG_COLORS,
   uid,
   loadState,
   saveState,
   createDefaultState,
+  getTagById,
+  getActiveTag,
+  getExerciseNote,
+  setExerciseNote,
   getAllExercises,
   getExerciseById,
   estimate1RM,
@@ -22,8 +28,10 @@ let workoutOverlayOpen = false;
 let workoutElapsedInterval = null;
 let selectedProgressExerciseId = null;
 let selectedProgressMetric = 'best1RM';
+let progressTagFilter = state.settings.activeTagId || DEFAULT_TAG_ID;
+let historyTagFilter = 'all';
 let toastTimeout = null;
-let routineDraft = null; // Used while editing a routine
+let routineDraft = null;
 
 // ---------- DOM References ----------
 const $main = document.getElementById('app-main');
@@ -62,7 +70,7 @@ function showToast(msg) {
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => {
     $toast.classList.add('hidden');
-  }, 2600);
+  }, 2800);
 }
 
 function formatRelativeDate(iso) {
@@ -116,6 +124,16 @@ function countCompletedSets(workout) {
   return count;
 }
 
+function renderTagBadgeHtml(tagId, clickable = false, attrs = '') {
+  const tag = getTagById(state, tagId);
+  const el = clickable ? 'button' : 'span';
+  return `<${el} class="tag-pill" ${attrs} style="border-color:${esc(tag.color)}55;">
+    <span class="tag-dot" style="background:${esc(tag.color)};"></span>
+    <span class="tag-pill-text">${esc(tag.name)}</span>
+    ${clickable ? '<span style="opacity:0.7; font-size:0.7rem;">▾</span>' : ''}
+  </${el}>`;
+}
+
 function persist() {
   saveState(state);
 }
@@ -165,7 +183,6 @@ document.getElementById('btn-rest-minus').addEventListener('click', () => restTi
 document.getElementById('btn-rest-plus').addEventListener('click', () => restTimer.adjust(15));
 document.getElementById('btn-rest-skip').addEventListener('click', () => restTimer.stop());
 
-// Re-sync timer & wake lock when returning from lock screen / background
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     if (restTimer.isRunning()) restTimer._tick();
@@ -206,7 +223,7 @@ function updateHeader() {
     routines: ['DragonGym', 'Tus rutinas y entrenos'],
     history: ['Historial', `${state.history.length} ${state.history.length === 1 ? 'sesión registrada' : 'sesiones registradas'}`],
     progress: ['Progreso', 'Evolución y marcas personales'],
-    settings: ['Ajustes', 'Preferencias y copias de seguridad']
+    settings: ['Ajustes', 'Preferencias, tags y copias']
   };
   const [title, sub] = titles[currentTab] || ['DragonGym', ''];
   $headerTitle.textContent = title;
@@ -216,13 +233,183 @@ function updateHeader() {
 function updateMinimizedBar() {
   if (state.activeWorkout && !workoutOverlayOpen) {
     $minWorkoutBar.classList.remove('hidden');
-    $minWorkoutName.textContent = state.activeWorkout.name;
+    const tag = getTagById(state, state.activeWorkout.tagId);
+    $minWorkoutName.textContent = `${state.activeWorkout.name} · ${tag.name}`;
     const elapsed = formatDuration(Date.now() - state.activeWorkout.startedAt);
     const sets = countCompletedSets(state.activeWorkout);
-    $minWorkoutMeta.textContent = `${elapsed} · ${sets} series hechas`;
+    $minWorkoutMeta.textContent = `${elapsed} · ${sets} ${sets === 1 ? 'serie hecha' : 'series hechas'}`;
   } else {
     $minWorkoutBar.classList.add('hidden');
   }
+}
+
+// =========================================================
+// TAGS SWITCHER & MANAGER MODAL
+// =========================================================
+function openTagPickerModal({ selectedTagId, onSelect, title = 'Seleccionar Tag (entorno)' }) {
+  const renderModal = () => {
+    const counts = {};
+    for (const w of state.history) {
+      const tid = w.tagId || DEFAULT_TAG_ID;
+      counts[tid] = (counts[tid] || 0) + 1;
+    }
+
+    const listHtml = state.tags
+      .map((tag) => {
+        const isSelected = tag.id === selectedTagId;
+        const c = counts[tag.id] || 0;
+        return `
+          <div class="picker-item" style="align-items:center; ${isSelected ? `border-color:${esc(tag.color)}; background:rgba(255,255,255,0.06);` : ''}">
+            <button data-pick-tag="${esc(tag.id)}" style="flex:1; text-align:left; display:flex; align-items:center; gap:10px; padding:2px 0;">
+              <span class="tag-dot" style="background:${esc(tag.color)}; width:12px; height:12px;"></span>
+              <div>
+                <div class="picker-item-name">${esc(tag.name)} ${isSelected ? '✓' : ''}</div>
+                <div class="picker-item-sub">${c} ${c === 1 ? 'entreno guardado' : 'entrenos guardados'}</div>
+              </div>
+            </button>
+            <div style="display:flex; gap:4px;">
+              <button class="icon-btn" data-edit-tag="${esc(tag.id)}" title="Editar tag" aria-label="Editar tag">✎</button>
+              ${
+                tag.id !== DEFAULT_TAG_ID
+                  ? `<button class="icon-btn danger" data-del-tag="${esc(tag.id)}" title="Eliminar tag" aria-label="Eliminar tag">🗑</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const html = `
+      <p style="margin:0 0 12px; font-size:0.84rem; color:var(--text-muted);">
+        Cada <strong>Tag</strong> mantiene su propio histórico de pesos, marcas anteriores, notas y récords personales por separado (ej. <em>Gym habitual</em>, <em>Pueblo</em>, <em>Viaje</em>).
+      </p>
+      <div class="picker-list" style="margin-bottom:14px;">${listHtml}</div>
+      <button class="btn btn-primary btn-block" id="btn-new-tag">+ Crear nuevo tag</button>
+    `;
+
+    openModal(title, html, (body) => {
+      body.querySelectorAll('[data-pick-tag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pickedId = btn.dataset.pickTag;
+          closeModal();
+          if (onSelect) onSelect(pickedId);
+        });
+      });
+
+      body.querySelectorAll('[data-edit-tag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tag = state.tags.find((t) => t.id === btn.dataset.editTag);
+          if (tag) {
+            openTagFormModal(tag, () => renderModal());
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-del-tag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tag = state.tags.find((t) => t.id === btn.dataset.delTag);
+          if (!tag) return;
+          const usedCount = state.history.filter((w) => (w.tagId || DEFAULT_TAG_ID) === tag.id).length;
+          const msg = usedCount
+            ? `¿Eliminar el tag "${tag.name}"? Sus ${usedCount} entrenos pasarán a "${getTagById(state, DEFAULT_TAG_ID).name}" para no perder ningún dato.`
+            : `¿Eliminar el tag "${tag.name}"?`;
+          if (!confirm(msg)) return;
+
+          state.history.forEach((w) => {
+            if (w.tagId === tag.id) w.tagId = DEFAULT_TAG_ID;
+          });
+          if (state.activeWorkout && state.activeWorkout.tagId === tag.id) {
+            state.activeWorkout.tagId = DEFAULT_TAG_ID;
+          }
+          if (state.settings.activeTagId === tag.id) {
+            state.settings.activeTagId = DEFAULT_TAG_ID;
+          }
+          if (progressTagFilter === tag.id) progressTagFilter = DEFAULT_TAG_ID;
+          if (historyTagFilter === tag.id) historyTagFilter = 'all';
+
+          state.tags = state.tags.filter((t) => t.id !== tag.id);
+          persist();
+          showToast(`Tag "${tag.name}" eliminado`);
+          render();
+          renderModal();
+        });
+      });
+
+      body.querySelector('#btn-new-tag').addEventListener('click', () => {
+        openTagFormModal(null, (createdTag) => {
+          if (createdTag && onSelect) {
+            closeModal();
+            onSelect(createdTag.id);
+          } else {
+            renderModal();
+          }
+        });
+      });
+    });
+  };
+
+  renderModal();
+}
+
+function openTagFormModal(existingTag, onDone) {
+  let chosenColor = existingTag?.color || TAG_COLORS[state.tags.length % TAG_COLORS.length];
+
+  const swatchesHtml = TAG_COLORS.map(
+    (c) =>
+      `<button type="button" class="tag-color-swatch ${c === chosenColor ? 'selected' : ''}" data-color="${c}" style="background:${c};" aria-label="Color ${c}"></button>`
+  ).join('');
+
+  const html = `
+    <div class="form-group">
+      <label class="form-label">Nombre del Tag</label>
+      <input id="tag-form-name" class="input" type="text" placeholder="Ej: Pueblo, Navidad, Viaje, Casa..." value="${esc(existingTag?.name || '')}">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Color</label>
+      <div class="tag-color-row">${swatchesHtml}</div>
+    </div>
+    <div style="display:flex; gap:10px; margin-top:18px;">
+      <button class="btn btn-secondary" style="flex:1;" id="btn-tf-cancel">Volver</button>
+      <button class="btn btn-primary" style="flex:2;" id="btn-tf-save">${existingTag ? 'Guardar cambios' : 'Crear y usar tag'}</button>
+    </div>
+  `;
+
+  openModal(existingTag ? 'Editar Tag' : 'Nuevo Tag', html, (body) => {
+    const nameInput = body.querySelector('#tag-form-name');
+    nameInput.focus();
+
+    body.querySelectorAll('.tag-color-swatch').forEach((sw) => {
+      sw.addEventListener('click', () => {
+        chosenColor = sw.dataset.color;
+        body.querySelectorAll('.tag-color-swatch').forEach((s) => s.classList.toggle('selected', s.dataset.color === chosenColor));
+      });
+    });
+
+    body.querySelector('#btn-tf-cancel').addEventListener('click', () => onDone(null));
+
+    body.querySelector('#btn-tf-save').addEventListener('click', () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        showToast('Escribe un nombre para el tag');
+        return;
+      }
+      if (existingTag) {
+        existingTag.name = name;
+        existingTag.color = chosenColor;
+        persist();
+        render();
+        showToast(`Tag "${name}" actualizado`);
+        onDone(existingTag);
+      } else {
+        const created = { id: uid('tag'), name, color: chosenColor };
+        state.tags.push(created);
+        persist();
+        showToast(`🏷 Tag "${name}" creado`);
+        onDone(created);
+      }
+    });
+  });
 }
 
 // =========================================================
@@ -232,6 +419,7 @@ function renderRoutinesTab() {
   const weekCount = getWorkoutsThisWeek(state);
   const totalCount = state.history.length;
   const routineCount = state.routines.length;
+  const activeTag = getActiveTag(state);
 
   let routinesHtml = '';
   if (!state.routines.length) {
@@ -251,10 +439,13 @@ function renderRoutinesTab() {
           .slice(0, 5)
           .map((ex) => {
             const info = getExerciseById(state, ex.exerciseId);
+            const varCount = (ex.variants || []).length;
             return `
               <div class="routine-ex-line">
                 <span>${esc(info.name)}</span>
-                <span class="routine-ex-sets">${ex.sets.length} × ${ex.sets[0]?.reps || 10} · ⏱${ex.restSeconds}s</span>
+                <span class="routine-ex-sets">
+                  ${varCount ? `<span style="color:#7dd3fc; margin-right:5px;">⇄${varCount}</span>` : ''}${ex.sets.length}×${ex.sets[0]?.reps || 10} · ⏱${ex.restSeconds}s
+                </span>
               </div>
             `;
           })
@@ -279,7 +470,7 @@ function renderRoutinesTab() {
               ${moreCount}
             </div>
             <button class="btn btn-primary btn-block" data-action="start-routine" data-id="${esc(rt.id)}">
-              ▶ Iniciar entrenamiento
+              ▶ Iniciar en ${esc(activeTag.name)}
             </button>
           </article>
         `;
@@ -303,6 +494,17 @@ function renderRoutinesTab() {
       </div>
     </div>
 
+    <button class="active-tag-banner" id="btn-switch-active-tag">
+      <div class="active-tag-left">
+        <span class="tag-dot" style="background:${esc(activeTag.color)}; width:12px; height:12px;"></span>
+        <div>
+          <div class="active-tag-title">Tag activo: ${esc(activeTag.name)}</div>
+          <div class="active-tag-sub">Histórico de pesos y PRs separados por tag</div>
+        </div>
+      </div>
+      <span style="color:var(--accent); font-weight:700; font-size:0.84rem; white-space:nowrap;">Cambiar ▾</span>
+    </button>
+
     <div class="quick-actions-row">
       <button class="btn btn-primary" id="btn-new-routine">+ Nueva rutina</button>
       <button class="btn btn-secondary" id="btn-free-workout">⚡ Entreno libre</button>
@@ -315,6 +517,20 @@ function renderRoutinesTab() {
 
     ${routinesHtml}
   `;
+
+  document.getElementById('btn-switch-active-tag').addEventListener('click', () => {
+    openTagPickerModal({
+      selectedTagId: state.settings.activeTagId,
+      title: 'Elegir Tag activo',
+      onSelect: (tagId) => {
+        state.settings.activeTagId = tagId;
+        progressTagFilter = tagId;
+        persist();
+        render();
+        showToast(`🏷 Tag activo: ${getTagById(state, tagId).name}`);
+      }
+    });
+  });
 
   document.getElementById('btn-new-routine')?.addEventListener('click', () => openRoutineEditor(null));
   document.getElementById('btn-empty-new-routine')?.addEventListener('click', () => openRoutineEditor(null));
@@ -373,6 +589,9 @@ function openRoutineEditor(existingRoutine) {
         description: '',
         exercises: []
       };
+  routineDraft.exercises.forEach((ex) => {
+    if (!Array.isArray(ex.variants)) ex.variants = [];
+  });
   renderRoutineEditorModal(Boolean(existingRoutine));
 }
 
@@ -383,6 +602,22 @@ function renderRoutineEditorModal(isEditing) {
           const info = getExerciseById(state, ex.exerciseId);
           const defaultW = ex.sets[0]?.weight ?? 0;
           const defaultR = ex.sets[0]?.reps ?? 10;
+          const variants = ex.variants || [];
+
+          const variantsHtml = variants.length
+            ? variants
+                .map((vid, vIdx) => {
+                  const vInfo = getExerciseById(state, vid);
+                  return `
+                    <span class="variant-tag-removable">
+                      ⇄ ${esc(vInfo.name)}
+                      <button type="button" data-ed-del-var="${idx}:${vIdx}" aria-label="Quitar variante">✕</button>
+                    </span>
+                  `;
+                })
+                .join('')
+            : '<span style="font-size:0.75rem; color:var(--text-dim);">Sin variantes configuradas</span>';
+
           return `
             <div class="editor-ex-card" data-idx="${idx}">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -417,11 +652,18 @@ function renderRoutineEditorModal(isEditing) {
               <div style="margin-top:8px;">
                 <input class="input" type="text" placeholder="Nota (ej. asiento nivel 4, agarre neutro...)" data-ed-field="note" data-idx="${idx}" value="${esc(ex.note || '')}" style="font-size:0.86rem; padding:8px 10px;">
               </div>
+              <div class="editor-variants-box">
+                <div class="editor-variants-head">
+                  <span class="editor-variants-label">Variantes alternativas (${variants.length})</span>
+                  <button type="button" class="variant-chip" data-ed-add-var="${idx}">+ Variante</button>
+                </div>
+                <div class="variant-tags-wrap">${variantsHtml}</div>
+              </div>
             </div>
           `;
         })
         .join('')
-    : `<div class="empty-state" style="padding:20px 10px;"><p>Añade ejercicios a esta rutina para configurar series, pesos y descanso.</p></div>`;
+    : `<div class="empty-state" style="padding:20px 10px;"><p>Añade ejercicios a esta rutina para configurar series, pesos, variantes y descanso.</p></div>`;
 
   const html = `
     <div class="form-group">
@@ -497,25 +739,66 @@ function renderRoutineEditorModal(isEditing) {
       });
     });
 
+    body.querySelectorAll('[data-ed-add-var]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncHeaderInputs();
+        const idx = Number(btn.dataset.edAddVar);
+        const ex = routineDraft.exercises[idx];
+        const info = getExerciseById(state, ex.exerciseId);
+        openExercisePickerModal(
+          (picked) => {
+            if (picked.id === ex.exerciseId) {
+              showToast('Ese ya es el ejercicio principal');
+            } else if ((ex.variants || []).includes(picked.id)) {
+              showToast('Esa variante ya está añadida');
+            } else {
+              ex.variants = [...(ex.variants || []), picked.id];
+              showToast(`Variante "${picked.name}" añadida`);
+            }
+            renderRoutineEditorModal(isEditing);
+          },
+          () => renderRoutineEditorModal(isEditing),
+          `Añadir variante para ${info.name}`,
+          info.muscle
+        );
+      });
+    });
+
+    body.querySelectorAll('[data-ed-del-var]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncHeaderInputs();
+        const [idxStr, vIdxStr] = btn.dataset.edDelVar.split(':');
+        const ex = routineDraft.exercises[Number(idxStr)];
+        if (ex && Array.isArray(ex.variants)) {
+          ex.variants.splice(Number(vIdxStr), 1);
+        }
+        renderRoutineEditorModal(isEditing);
+      });
+    });
+
     body.querySelector('#btn-ed-add-ex').addEventListener('click', () => {
       syncHeaderInputs();
-      openExercisePickerModal((pickedExercise) => {
-        const savedNote = state.exerciseNotes[pickedExercise.id] || '';
-        const prev = getPreviousExerciseLog(state, pickedExercise.id);
-        const w = prev?.sets[0]?.weight ?? 0;
-        const r = prev?.sets[0]?.reps ?? 10;
-        routineDraft.exercises.push({
-          exerciseId: pickedExercise.id,
-          restSeconds: state.settings.defaultRest,
-          note: savedNote,
-          sets: [
-            { weight: w, reps: r, type: 'N' },
-            { weight: w, reps: r, type: 'N' },
-            { weight: w, reps: r, type: 'N' }
-          ]
-        });
-        renderRoutineEditorModal(isEditing);
-      }, () => renderRoutineEditorModal(isEditing));
+      openExercisePickerModal(
+        (pickedExercise) => {
+          const savedNote = getExerciseNote(state, pickedExercise.id, DEFAULT_TAG_ID);
+          const prev = getPreviousExerciseLog(state, pickedExercise.id, DEFAULT_TAG_ID);
+          const w = prev?.sets[0]?.weight ?? 0;
+          const r = prev?.sets[0]?.reps ?? 10;
+          routineDraft.exercises.push({
+            exerciseId: pickedExercise.id,
+            variants: [],
+            restSeconds: state.settings.defaultRest,
+            note: savedNote,
+            sets: [
+              { weight: w, reps: r, type: 'N' },
+              { weight: w, reps: r, type: 'N' },
+              { weight: w, reps: r, type: 'N' }
+            ]
+          });
+          renderRoutineEditorModal(isEditing);
+        },
+        () => renderRoutineEditorModal(isEditing)
+      );
     });
 
     body.querySelector('#btn-ed-cancel').addEventListener('click', () => {
@@ -533,10 +816,9 @@ function renderRoutineEditorModal(isEditing) {
       routineDraft.name = name;
       routineDraft.description = (routineDraft.description || '').trim();
 
-      // Persist exercise notes too
       routineDraft.exercises.forEach((ex) => {
         if (ex.note && ex.note.trim()) {
-          state.exerciseNotes[ex.exerciseId] = ex.note.trim();
+          setExerciseNote(state, ex.exerciseId, ex.note.trim(), DEFAULT_TAG_ID);
         }
       });
 
@@ -556,8 +838,8 @@ function renderRoutineEditorModal(isEditing) {
 // =========================================================
 // EXERCISE PICKER & CUSTOM EXERCISE MODAL
 // =========================================================
-function openExercisePickerModal(onPick, onBack = null) {
-  let selectedMuscle = 'Todos';
+function openExercisePickerModal(onPick, onBack = null, modalTitle = 'Elegir ejercicio', initialMuscle = 'Todos') {
+  let selectedMuscle = MUSCLE_GROUPS.includes(initialMuscle) ? initialMuscle : 'Todos';
   let query = '';
 
   const renderPicker = () => {
@@ -583,7 +865,7 @@ function openExercisePickerModal(onPick, onBack = null) {
             <div class="picker-item-name">${esc(ex.name)}</div>
             <div class="picker-item-sub">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</div>
           </div>
-          <span class="badge badge-accent">+ Añadir</span>
+          <span class="badge badge-accent">+ Elegir</span>
         </button>
       `
       )
@@ -601,7 +883,7 @@ function openExercisePickerModal(onPick, onBack = null) {
       ${onBack ? '<button class="btn btn-ghost btn-block" id="btn-picker-back" style="margin-top:12px;">← Volver</button>' : ''}
     `;
 
-    openModal('Elegir ejercicio', html, (body) => {
+    openModal(modalTitle, html, (body) => {
       const searchEl = body.querySelector('#picker-search');
       searchEl.focus();
       searchEl.setSelectionRange(searchEl.value.length, searchEl.value.length);
@@ -647,7 +929,7 @@ function openExercisePickerModal(onPick, onBack = null) {
               <div class="picker-item-name">${esc(ex.name)}</div>
               <div class="picker-item-sub">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</div>
             </div>
-            <span class="badge badge-accent">+ Añadir</span>
+            <span class="badge badge-accent">+ Elegir</span>
           </button>
         `
           )
@@ -713,19 +995,22 @@ function openCreateCustomExerciseModal(onCreated, onCancel) {
 }
 
 function openExerciseLibraryModal() {
+  const activeTag = getActiveTag(state);
   openExercisePickerModal((ex) => {
-    // When picked from library view, show quick info & persistent note editor
-    const stats = getExerciseStats(state, ex.id);
-    const note = state.exerciseNotes[ex.id] || '';
+    const stats = getExerciseStats(state, ex.id, activeTag.id);
+    const note = getExerciseNote(state, ex.id, activeTag.id);
     const html = `
-      <div class="badge badge-accent" style="margin-bottom:10px;">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</div>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+        <span class="badge badge-accent">${esc(ex.muscle)}${ex.equipment ? ' · ' + esc(ex.equipment) : ''}</span>
+        ${renderTagBadgeHtml(activeTag.id)}
+      </div>
       <div class="stats-grid">
         <div class="stat-tile"><span class="stat-value">${stats.maxWeight} ${unit()}</span><span class="stat-label">Peso máx</span></div>
         <div class="stat-tile"><span class="stat-value accent">${stats.best1RM} ${unit()}</span><span class="stat-label">1RM est.</span></div>
         <div class="stat-tile"><span class="stat-value">${stats.totalSets}</span><span class="stat-label">Series</span></div>
       </div>
       <div class="form-group">
-        <label class="form-label">Nota permanente para este ejercicio</label>
+        <label class="form-label">Nota permanente (${esc(activeTag.name)})</label>
         <textarea id="lib-ex-note" class="textarea" placeholder="Ej: Altura asiento 3, agarre supino...">${esc(note)}</textarea>
       </div>
       <div style="display:flex; gap:10px;">
@@ -736,7 +1021,7 @@ function openExerciseLibraryModal() {
     openModal(ex.name, html, (body) => {
       body.querySelector('#btn-lib-back').addEventListener('click', openExerciseLibraryModal);
       body.querySelector('#btn-lib-save').addEventListener('click', () => {
-        state.exerciseNotes[ex.id] = body.querySelector('#lib-ex-note').value.trim();
+        setExerciseNote(state, ex.id, body.querySelector('#lib-ex-note').value.trim(), activeTag.id);
         persist();
         showToast('Nota guardada');
         closeModal();
@@ -758,18 +1043,23 @@ function startWorkoutFromRoutine(routine) {
     }
   }
 
+  const tagId = state.settings.activeTagId || DEFAULT_TAG_ID;
+
   const exercises = routine
     ? routine.exercises.map((ex) => {
-        const prev = getPreviousExerciseLog(state, ex.exerciseId);
+        const prev = getPreviousExerciseLog(state, ex.exerciseId, tagId);
+        const tagNote = getExerciseNote(state, ex.exerciseId, tagId);
         return {
           uid: uid('wex'),
+          primaryExerciseId: ex.exerciseId,
           exerciseId: ex.exerciseId,
+          variants: Array.isArray(ex.variants) ? [...ex.variants] : [],
           restSeconds: ex.restSeconds ?? state.settings.defaultRest,
-          note: ex.note || state.exerciseNotes[ex.exerciseId] || '',
+          note: tagId === DEFAULT_TAG_ID ? (ex.note || tagNote) : tagNote,
           sets: ex.sets.map((s, idx) => ({
             id: uid('set'),
             type: s.type || 'N',
-            weight: prev?.sets[idx]?.weight ?? s.weight ?? '',
+            weight: prev?.sets[idx]?.weight ?? (tagId === DEFAULT_TAG_ID ? (s.weight ?? '') : ''),
             reps: prev?.sets[idx]?.reps ?? s.reps ?? '',
             completed: false
           }))
@@ -780,6 +1070,7 @@ function startWorkoutFromRoutine(routine) {
   state.activeWorkout = {
     id: uid('wk'),
     routineId: routine ? routine.id : null,
+    tagId,
     name: routine ? routine.name : 'Entrenamiento libre',
     startedAt: Date.now(),
     note: '',
@@ -834,12 +1125,18 @@ function updateLiveMetricsUI() {
 function renderActiveWorkout() {
   const wk = state.activeWorkout;
   if (!wk) return;
+  const wkTagId = wk.tagId || DEFAULT_TAG_ID;
+  const wkTag = getTagById(state, wkTagId);
 
   const exercisesHtml = wk.exercises.length
     ? wk.exercises
         .map((ex, exIdx) => {
           const info = getExerciseById(state, ex.exerciseId);
-          const prevLog = getPreviousExerciseLog(state, ex.exerciseId);
+          const primaryId = ex.primaryExerciseId || ex.exerciseId;
+          const isSwappedVariant = ex.exerciseId !== primaryId;
+          const primaryInfo = isSwappedVariant ? getExerciseById(state, primaryId) : null;
+          const variantPool = [primaryId, ...(ex.variants || [])].filter((id, i, arr) => id !== ex.exerciseId && arr.indexOf(id) === i);
+          const prevLog = getPreviousExerciseLog(state, ex.exerciseId, wkTagId);
           let normalCounter = 0;
 
           const setsHtml = ex.sets
@@ -854,7 +1151,7 @@ function renderActiveWorkout() {
                   <button class="set-type-btn type-${esc(s.type)}" data-act="cycle-type" title="Cambiar tipo de serie (Normal / Calentamiento / Drop / Fallo)">
                     ${setBadgeText}
                   </button>
-                  <button class="set-prev" data-act="copy-prev" data-pw="${prevSet?.weight ?? ''}" data-pr="${prevSet?.reps ?? ''}" title="Toca para copiar marca anterior" style="text-align:left;">
+                  <button class="set-prev" data-act="copy-prev" data-pw="${prevSet?.weight ?? ''}" data-pr="${prevSet?.reps ?? ''}" title="Toca para copiar marca anterior (${esc(wkTag.name)})" style="text-align:left;">
                     ${esc(prevText)}
                   </button>
                   <input class="set-input" type="number" step="0.5" min="0" inputmode="decimal" placeholder="0" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
@@ -870,27 +1167,35 @@ function renderActiveWorkout() {
           return `
             <article class="ex-card" data-ex-idx="${exIdx}">
               <div class="ex-card-head">
-                <div>
+                <div style="min-width:0; flex:1;">
                   <h3 class="ex-card-title">${esc(info.name)}</h3>
+                  ${
+                    isSwappedVariant
+                      ? `<div class="variant-origin-note">⇄ Variante de: ${esc(primaryInfo.name)}</div>`
+                      : ''
+                  }
                   <div class="ex-card-sub">
                     <span class="badge">${esc(info.muscle)}</span>
                     <button class="rest-chip" data-act="edit-rest" data-ex-idx="${exIdx}">
                       ⏱ ${ex.restSeconds}s
                     </button>
+                    <button class="variant-chip" data-act="swap-variant" data-ex-idx="${exIdx}">
+                      ⇄ ${variantPool.length ? `Variantes (${variantPool.length})` : 'Sustituir'}
+                    </button>
                   </div>
                 </div>
-                <div style="display:flex; gap:4px;">
+                <div style="display:flex; gap:4px; flex-shrink:0;">
                   <button class="icon-btn" data-act="move-ex-up" data-ex-idx="${exIdx}" ${exIdx === 0 ? 'disabled style="opacity:0.35"' : ''} title="Subir">↑</button>
                   <button class="icon-btn" data-act="move-ex-down" data-ex-idx="${exIdx}" ${exIdx === wk.exercises.length - 1 ? 'disabled style="opacity:0.35"' : ''} title="Bajar">↓</button>
                   <button class="icon-btn danger" data-act="remove-ex" data-ex-idx="${exIdx}" title="Quitar ejercicio">✕</button>
                 </div>
               </div>
 
-              <textarea class="ex-note-box" rows="1" placeholder="Añadir nota del ejercicio (agarre, sensaciones, asiento...)" data-act="ex-note" data-ex-idx="${exIdx}">${esc(ex.note || '')}</textarea>
+              <textarea class="ex-note-box" rows="1" placeholder="Nota en ${esc(wkTag.name)} (asiento, inclinación, agarre...)" data-act="ex-note" data-ex-idx="${exIdx}">${esc(ex.note || '')}</textarea>
 
               <div class="sets-header">
                 <span>Set</span>
-                <span>Anterior</span>
+                <span>Ant. (${esc(wkTag.name.slice(0, 8))})</span>
                 <span>${unit().toUpperCase()}</span>
                 <span>Reps</span>
                 <span>OK</span>
@@ -923,6 +1228,9 @@ function renderActiveWorkout() {
         <button class="icon-btn" id="wk-minimize" title="Minimizar" aria-label="Minimizar">↓</button>
         <div class="workout-title-wrap">
           <input id="wk-name-input" class="workout-title-input" value="${esc(wk.name)}" aria-label="Nombre del entrenamiento">
+          <div style="margin-top:3px;">
+            ${renderTagBadgeHtml(wkTagId, true, 'id="wk-tag-switch" title="Cambiar tag de este entrenamiento"')}
+          </div>
         </div>
         <button class="icon-btn" id="wk-plate-btn" title="Calculadora de discos" aria-label="Calculadora de discos">⚖</button>
         <button class="btn btn-success btn-sm" id="wk-finish-top">Finalizar</button>
@@ -963,11 +1271,31 @@ function renderActiveWorkout() {
 function bindActiveWorkoutEvents() {
   const wk = state.activeWorkout;
   if (!wk) return;
+  const wkTagId = wk.tagId || DEFAULT_TAG_ID;
 
   document.getElementById('wk-minimize').addEventListener('click', minimizeWorkoutOverlay);
   document.getElementById('wk-plate-btn').addEventListener('click', openPlateCalculatorModal);
   document.getElementById('wk-finish-top').addEventListener('click', openFinishWorkoutModal);
   document.getElementById('wk-finish-bottom').addEventListener('click', openFinishWorkoutModal);
+
+  document.getElementById('wk-tag-switch').addEventListener('click', () => {
+    openTagPickerModal({
+      selectedTagId: wkTagId,
+      title: 'Cambiar Tag de esta sesión',
+      onSelect: (newTagId) => {
+        wk.tagId = newTagId;
+        state.settings.activeTagId = newTagId;
+        // Refresh notes for exercises that don't have a custom edit yet
+        wk.exercises.forEach((ex) => {
+          const noteForNewTag = getExerciseNote(state, ex.exerciseId, newTagId);
+          if (noteForNewTag) ex.note = noteForNewTag;
+        });
+        persist();
+        renderActiveWorkout();
+        showToast(`🏷 Tag cambiado a "${getTagById(state, newTagId).name}"`);
+      }
+    });
+  });
 
   document.getElementById('wk-name-input').addEventListener('input', (e) => {
     wk.name = e.target.value;
@@ -987,14 +1315,16 @@ function bindActiveWorkoutEvents() {
 
   document.getElementById('wk-add-exercise').addEventListener('click', () => {
     openExercisePickerModal((picked) => {
-      const prev = getPreviousExerciseLog(state, picked.id);
+      const prev = getPreviousExerciseLog(state, picked.id, wkTagId);
       const w = prev?.sets[0]?.weight ?? '';
       const r = prev?.sets[0]?.reps ?? 10;
       wk.exercises.push({
         uid: uid('wex'),
+        primaryExerciseId: picked.id,
         exerciseId: picked.id,
+        variants: [],
         restSeconds: state.settings.defaultRest,
-        note: state.exerciseNotes[picked.id] || '',
+        note: getExerciseNote(state, picked.id, wkTagId),
         sets: [
           { id: uid('set'), type: 'N', weight: w, reps: r, completed: false },
           { id: uid('set'), type: 'N', weight: w, reps: r, completed: false },
@@ -1018,7 +1348,7 @@ function bindActiveWorkoutEvents() {
       autoResize();
       const idx = Number(ta.dataset.exIdx);
       wk.exercises[idx].note = ta.value;
-      state.exerciseNotes[wk.exercises[idx].exerciseId] = ta.value;
+      setExerciseNote(state, wk.exercises[idx].exerciseId, ta.value, wkTagId);
       persist();
     });
   });
@@ -1030,6 +1360,13 @@ function bindActiveWorkoutEvents() {
         persist();
         renderActiveWorkout();
       });
+    });
+  });
+
+  $workoutOverlay.querySelectorAll('[data-act="swap-variant"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.exIdx);
+      openSwapVariantModal(wk, idx);
     });
   });
 
@@ -1140,18 +1477,119 @@ function bindActiveWorkoutEvents() {
 
       if (nowCompleted) {
         const info = getExerciseById(state, ex.exerciseId);
-        // Launch rest timer for this exercise
         restTimer.start(ex.restSeconds ?? state.settings.defaultRest, info.name);
 
-        // PR Check (only on non-warmup sets)
         if (setObj.type !== 'W') {
-          const prevBest = getBest1RMForExercise(state, ex.exerciseId);
+          const prevBest = getBest1RMForExercise(state, ex.exerciseId, wkTagId);
           const current1RM = estimate1RM(setObj.weight, setObj.reps);
           if (prevBest > 0 && current1RM > prevBest) {
-            showToast(`🏆 ¡Nuevo PR en ${info.name}! (1RM est. ${current1RM} ${unit()})`);
+            const tagName = getTagById(state, wkTagId).name;
+            const suffix = wkTagId !== DEFAULT_TAG_ID ? ` [${tagName}]` : '';
+            showToast(`🏆 ¡Nuevo PR en ${info.name}${suffix}! (1RM est. ${current1RM} ${unit()})`);
           }
         }
       }
+    });
+  });
+}
+
+// ---------- Mid-Workout Variant Swapper ----------
+function openSwapVariantModal(wk, exIdx) {
+  const ex = wk.exercises[exIdx];
+  const wkTagId = wk.tagId || DEFAULT_TAG_ID;
+  const wkTag = getTagById(state, wkTagId);
+  const currentInfo = getExerciseById(state, ex.exerciseId);
+  const primaryId = ex.primaryExerciseId || ex.exerciseId;
+
+  const candidateIds = [primaryId, ...(ex.variants || [])].filter(
+    (id, i, arr) => id !== ex.exerciseId && arr.indexOf(id) === i
+  );
+
+  const applySwap = (newExerciseId, saveAsRoutineVariant = false) => {
+    ex.exerciseId = newExerciseId;
+    if (saveAsRoutineVariant && newExerciseId !== primaryId) {
+      if (!ex.variants.includes(newExerciseId)) ex.variants.push(newExerciseId);
+      // Also persist directly onto the routine template if linked
+      if (wk.routineId) {
+        const linked = state.routines.find((r) => r.id === wk.routineId);
+        const slot = linked?.exercises.find((re) => re.exerciseId === primaryId);
+        if (slot) {
+          if (!Array.isArray(slot.variants)) slot.variants = [];
+          if (!slot.variants.includes(newExerciseId)) slot.variants.push(newExerciseId);
+        }
+      }
+    }
+
+    // Load variant's previous sets (strictly in current tag) into uncompleted sets
+    const prev = getPreviousExerciseLog(state, newExerciseId, wkTagId);
+    ex.note = getExerciseNote(state, newExerciseId, wkTagId);
+    ex.sets.forEach((s, idx) => {
+      if (!s.completed) {
+        s.weight = prev?.sets[idx]?.weight ?? '';
+        s.reps = prev?.sets[idx]?.reps ?? s.reps;
+      }
+    });
+
+    persist();
+    closeModal();
+    renderActiveWorkout();
+    showToast(`⇄ Cambiado a ${getExerciseById(state, newExerciseId).name}`);
+  };
+
+  const candidatesHtml = candidateIds.length
+    ? candidateIds
+        .map((cid) => {
+          const cInfo = getExerciseById(state, cid);
+          const prev = getPreviousExerciseLog(state, cid, wkTagId);
+          const prevSummary = prev?.sets[0]
+            ? `Última (${wkTag.name}): ${prev.sets[0].weight}${unit()} × ${prev.sets[0].reps}`
+            : `Sin registro en ${wkTag.name}`;
+          const isOrig = cid === primaryId;
+          return `
+            <button class="picker-item" data-swap-to="${esc(cid)}">
+              <div>
+                <div class="picker-item-name">
+                  ${esc(cInfo.name)} ${isOrig ? '<span class="badge badge-accent" style="margin-left:4px;">Principal</span>' : ''}
+                </div>
+                <div class="picker-item-sub">${esc(cInfo.muscle)} · ${esc(prevSummary)}</div>
+              </div>
+              <span class="variant-chip">Usar ⇄</span>
+            </button>
+          `;
+        })
+        .join('')
+    : `<div class="empty-state" style="padding:18px 8px;">
+         <p style="margin:0;">Este ejercicio aún no tiene variantes configuradas en la rutina. Puedes elegir cualquiera del catálogo abajo.</p>
+       </div>`;
+
+  const html = `
+    <p style="margin:0 0 10px; font-size:0.84rem; color:var(--text-muted);">
+      Actual: <strong style="color:var(--text);">${esc(currentInfo.name)}</strong><br>
+      ¿Máquina ocupada? Cambia al instante por una variante manteniendo tu rutina intacta.
+    </p>
+    <div class="picker-list" style="margin-bottom:14px;">${candidatesHtml}</div>
+
+    <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--text-muted); margin-bottom:10px; cursor:pointer;">
+      <input type="checkbox" id="chk-save-as-variant" checked style="width:18px; height:18px; accent-color:var(--accent);">
+      <span>Si elijo otro ejercicio del catálogo, guardarlo como variante de esta rutina</span>
+    </label>
+
+    <button class="btn btn-secondary btn-block" id="btn-swap-any">+ Elegir otro ejercicio del catálogo</button>
+  `;
+
+  openModal('Cambiar por variante', html, (body) => {
+    body.querySelectorAll('[data-swap-to]').forEach((btn) => {
+      btn.addEventListener('click', () => applySwap(btn.dataset.swapTo, false));
+    });
+
+    body.querySelector('#btn-swap-any').addEventListener('click', () => {
+      const savePermanent = body.querySelector('#chk-save-as-variant').checked;
+      openExercisePickerModal(
+        (picked) => applySwap(picked.id, savePermanent),
+        () => openSwapVariantModal(wk, exIdx),
+        `Sustituir ${currentInfo.name}`,
+        currentInfo.muscle
+      );
     });
   });
 }
@@ -1213,15 +1651,17 @@ function openRestSecondsModal(exerciseObj, onUpdate) {
 function openFinishWorkoutModal() {
   const wk = state.activeWorkout;
   if (!wk) return;
+  const wkTagId = wk.tagId || DEFAULT_TAG_ID;
+  const wkTag = getTagById(state, wkTagId);
 
   const completedSets = countCompletedSets(wk);
   const volume = calcWorkoutVolume(wk);
   const durationMs = Date.now() - wk.startedAt;
 
-  // Detect PRs achieved in this session
+  // Detect PRs achieved in this session strictly within wkTagId
   const prs = [];
   for (const ex of wk.exercises) {
-    const prevBest = getBest1RMForExercise(state, ex.exerciseId);
+    const prevBest = getBest1RMForExercise(state, ex.exerciseId, wkTagId);
     let sessionBest = 0;
     for (const s of ex.sets) {
       if (s.completed && s.type !== 'W') {
@@ -1235,12 +1675,18 @@ function openFinishWorkoutModal() {
   }
 
   const linkedRoutine = wk.routineId ? state.routines.find((r) => r.id === wk.routineId) : null;
+  const isDefaultTag = wkTagId === DEFAULT_TAG_ID;
 
   const html = `
+    <div style="margin-bottom:12px; display:flex; align-items:center; justify-content:space-between;">
+      <span style="font-size:0.8rem; color:var(--text-muted);">Guardando en histórico de:</span>
+      ${renderTagBadgeHtml(wkTagId)}
+    </div>
+
     <div class="stats-grid">
       <div class="stat-tile"><span class="stat-value">${formatDuration(durationMs)}</span><span class="stat-label">Duración</span></div>
       <div class="stat-tile"><span class="stat-value accent">${formatVolume(volume)}</span><span class="stat-label">Volumen</span></div>
-      <div class="stat-tile"><span class="stat-value">${completedSets}</span><span class="stat-label">Series</span></div>
+      <div class="stat-tile"><span class="stat-value">${completedSets}</span><span class="stat-label">${completedSets === 1 ? 'Serie' : 'Series'}</span></div>
     </div>
 
     ${
@@ -1254,7 +1700,7 @@ function openFinishWorkoutModal() {
     ${
       prs.length
         ? `<div class="card" style="background:var(--warning-bg); border-color:rgba(245,158,11,0.35);">
-             <div style="font-weight:800; color:var(--warning); margin-bottom:4px;">🏆 ¡${prs.length} Nuevo(s) Récord(s) Personal(es)!</div>
+             <div style="font-weight:800; color:var(--warning); margin-bottom:4px;">🏆 ¡${prs.length} Nuevo(s) Récord(s) en ${esc(wkTag.name)}!</div>
              ${prs.map((p) => `<div style="font-size:0.84rem;">• ${esc(p.name)} — 1RM est. ${p.rm} ${unit()}</div>`).join('')}
            </div>`
         : ''
@@ -1267,9 +1713,12 @@ function openFinishWorkoutModal() {
 
     ${
       linkedRoutine
-        ? `<label style="display:flex; align-items:center; gap:10px; margin-bottom:16px; font-size:0.88rem; cursor:pointer;">
-             <input type="checkbox" id="finish-update-routine" checked style="width:20px; height:20px; accent-color:var(--accent);">
-             <span>Actualizar la rutina <strong>${esc(linkedRoutine.name)}</strong> con los pesos, series, descansos y notas de hoy</span>
+        ? `<label style="display:flex; align-items:flex-start; gap:10px; margin-bottom:16px; font-size:0.85rem; cursor:pointer;">
+             <input type="checkbox" id="finish-update-routine" ${isDefaultTag ? 'checked' : ''} style="width:20px; height:20px; margin-top:2px; accent-color:var(--accent);">
+             <span>
+               Actualizar plantilla <strong>${esc(linkedRoutine.name)}</strong> (conservando ejercicios principales y variantes).
+               ${!isDefaultTag ? `<br><em style="color:var(--text-muted); font-size:0.78rem;">Desmarcado por defecto porque entrenas con tag "${esc(wkTag.name)}" para no sobreescribir tus pesos habituales.</em>` : ''}
+             </span>
            </label>`
         : ''
     }
@@ -1286,10 +1735,10 @@ function openFinishWorkoutModal() {
       const note = body.querySelector('#finish-wk-note').value.trim();
       const shouldUpdateRoutine = body.querySelector('#finish-update-routine')?.checked;
 
-      // Save finished log
       const logEntry = {
         id: wk.id,
         routineId: wk.routineId,
+        tagId: wkTagId,
         name: wk.name.trim() || 'Entrenamiento',
         startedAt: new Date(wk.startedAt).toISOString(),
         finishedAt: new Date().toISOString(),
@@ -1300,6 +1749,7 @@ function openFinishWorkoutModal() {
         note,
         exercises: wk.exercises.map((ex) => ({
           exerciseId: ex.exerciseId,
+          primaryExerciseId: ex.primaryExerciseId || ex.exerciseId,
           restSeconds: ex.restSeconds,
           note: ex.note || '',
           sets: ex.sets.map((s) => ({
@@ -1313,24 +1763,40 @@ function openFinishWorkoutModal() {
 
       state.history.unshift(logEntry);
 
-      // Update template if opted in
+      // Update template cleanly without overwriting primaryExerciseId with a one-off variant
       if (linkedRoutine && shouldUpdateRoutine) {
-        linkedRoutine.exercises = wk.exercises.map((ex) => ({
-          exerciseId: ex.exerciseId,
-          restSeconds: ex.restSeconds,
-          note: ex.note || '',
-          sets: ex.sets.map((s) => ({
-            type: s.type || 'N',
-            weight: Number(s.weight) || 0,
-            reps: Number(s.reps) || 10
-          }))
-        }));
+        linkedRoutine.exercises = wk.exercises.map((ex) => {
+          const primaryId = ex.primaryExerciseId || ex.exerciseId;
+          const existingSlot = linkedRoutine.exercises.find((re) => re.exerciseId === primaryId);
+          const mergedVariants = Array.from(
+            new Set([...(existingSlot?.variants || []), ...(ex.variants || [])])
+          ).filter((v) => v !== primaryId);
+
+          if (ex.exerciseId !== primaryId && existingSlot) {
+            return {
+              ...existingSlot,
+              variants: mergedVariants
+            };
+          }
+
+          return {
+            exerciseId: primaryId,
+            variants: mergedVariants,
+            restSeconds: ex.restSeconds,
+            note: ex.note || '',
+            sets: ex.sets.map((s) => ({
+              type: s.type || 'N',
+              weight: Number(s.weight) || 0,
+              reps: Number(s.reps) || 10
+            }))
+          };
+        });
       }
 
-      // Persist exercise notes
+      // Persist exercise notes per tag
       wk.exercises.forEach((ex) => {
         if (ex.note && ex.note.trim()) {
-          state.exerciseNotes[ex.exerciseId] = ex.note.trim();
+          setExerciseNote(state, ex.exerciseId, ex.note.trim(), wkTagId);
         }
       });
 
@@ -1346,7 +1812,7 @@ function openFinishWorkoutModal() {
       currentTab = 'history';
       $navItems.forEach((n) => n.classList.toggle('active', n.dataset.tab === currentTab));
       render();
-      showToast('🔥 ¡Entrenamiento guardado!');
+      showToast(`🔥 ¡Entrenamiento guardado en "${wkTag.name}"!`);
     });
   });
 }
@@ -1355,11 +1821,33 @@ function openFinishWorkoutModal() {
 // TAB 2: HISTORY
 // =========================================================
 function renderHistoryTab() {
-  const totalWorkouts = state.history.length;
-  const totalVol = state.history.reduce((acc, w) => acc + (w.volume || 0), 0);
-  const totalSets = state.history.reduce((acc, w) => acc + (w.completedSets || 0), 0);
+  const filteredHistory =
+    historyTagFilter === 'all'
+      ? state.history
+      : state.history.filter((w) => (w.tagId || DEFAULT_TAG_ID) === historyTagFilter);
 
-  if (!totalWorkouts) {
+  const totalWorkouts = filteredHistory.length;
+  const totalVol = filteredHistory.reduce((acc, w) => acc + (w.volume || 0), 0);
+  const totalSets = filteredHistory.reduce((acc, w) => acc + (w.completedSets || 0), 0);
+
+  const tagFilterChips = `
+    <div class="chip-bar">
+      <button class="filter-chip ${historyTagFilter === 'all' ? 'active' : ''}" data-h-tag="all">Todos (${state.history.length})</button>
+      ${state.tags
+        .map((t) => {
+          const count = state.history.filter((w) => (w.tagId || DEFAULT_TAG_ID) === t.id).length;
+          return `
+            <button class="filter-chip ${historyTagFilter === t.id ? 'active' : ''}" data-h-tag="${esc(t.id)}" style="display:inline-flex; align-items:center; gap:6px;">
+              <span class="tag-dot" style="background:${esc(t.color)};"></span>
+              ${esc(t.name)} (${count})
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+
+  if (!state.history.length) {
     $main.innerHTML = `
       <div class="card empty-state">
         <h3>Aún no hay entrenamientos</h3>
@@ -1375,55 +1863,60 @@ function renderHistoryTab() {
     return;
   }
 
-  const cardsHtml = state.history
-    .map((w) => {
-      const exBlocks = w.exercises
-        .map((ex) => {
-          const completed = ex.sets.filter((s) => s.completed);
-          if (!completed.length) return '';
-          const info = getExerciseById(state, ex.exerciseId);
-          const pills = completed
-            .map((s) => {
-              const prefix = s.type && s.type !== 'N' ? `[${s.type}] ` : '';
-              return `<span class="history-set-pill">${prefix}${s.weight}${unit()} × ${s.reps}</span>`;
+  const cardsHtml = filteredHistory.length
+    ? filteredHistory
+        .map((w) => {
+          const exBlocks = w.exercises
+            .map((ex) => {
+              const completed = ex.sets.filter((s) => s.completed);
+              if (!completed.length) return '';
+              const info = getExerciseById(state, ex.exerciseId);
+              const wasVariant = ex.primaryExerciseId && ex.primaryExerciseId !== ex.exerciseId;
+              const pills = completed
+                .map((s) => {
+                  const prefix = s.type && s.type !== 'N' ? `[${s.type}] ` : '';
+                  return `<span class="history-set-pill">${prefix}${s.weight}${unit()} × ${s.reps}</span>`;
+                })
+                .join('');
+              return `
+                <div class="history-detail-ex">
+                  <h4>${esc(info.name)} ${wasVariant ? '<span style="font-size:0.72rem; color:#7dd3fc; font-weight:600;">⇄ Variante</span>' : ''}</h4>
+                  ${ex.note ? `<p class="history-detail-note">“${esc(ex.note)}”</p>` : ''}
+                  <div class="history-sets-inline">${pills}</div>
+                </div>
+              `;
             })
             .join('');
+
           return `
-            <div class="history-detail-ex">
-              <h4>${esc(info.name)}</h4>
-              ${ex.note ? `<p class="history-detail-note">“${esc(ex.note)}”</p>` : ''}
-              <div class="history-sets-inline">${pills}</div>
-            </div>
+            <article class="card">
+              <div class="history-card-head">
+                <div>
+                  <h3 class="routine-name">${esc(w.name)}</h3>
+                  <div class="history-date">${formatFullDate(w.finishedAt || w.startedAt)}</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button class="icon-btn" data-hist-repeat="${esc(w.id)}" title="Repetir este entreno">↻</button>
+                  <button class="icon-btn danger" data-hist-del="${esc(w.id)}" title="Eliminar del historial">🗑</button>
+                </div>
+              </div>
+              <div class="history-pills">
+                ${renderTagBadgeHtml(w.tagId || DEFAULT_TAG_ID)}
+                <span class="badge">⏱ ${formatDuration(w.durationMs || 0)}</span>
+                <span class="badge badge-accent">🏋 ${formatVolume(w.volume || 0)}</span>
+                <span class="badge">${w.completedSets || 0} ${(w.completedSets || 0) === 1 ? 'serie' : 'series'}</span>
+                ${w.prCount ? `<span class="badge badge-pr">🏆 ${w.prCount} PR</span>` : ''}
+              </div>
+              ${w.note ? `<p class="history-detail-note" style="margin-bottom:8px;">📝 ${esc(w.note)}</p>` : ''}
+              ${exBlocks || '<div class="routine-meta">Sin series marcadas</div>'}
+            </article>
           `;
         })
-        .join('');
-
-      return `
-        <article class="card">
-          <div class="history-card-head">
-            <div>
-              <h3 class="routine-name">${esc(w.name)}</h3>
-              <div class="history-date">${formatFullDate(w.finishedAt || w.startedAt)}</div>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button class="icon-btn" data-hist-repeat="${esc(w.id)}" title="Repetir este entreno">↻</button>
-              <button class="icon-btn danger" data-hist-del="${esc(w.id)}" title="Eliminar del historial">🗑</button>
-            </div>
-          </div>
-          <div class="history-pills">
-            <span class="badge">⏱ ${formatDuration(w.durationMs || 0)}</span>
-            <span class="badge badge-accent">🏋 ${formatVolume(w.volume || 0)}</span>
-            <span class="badge">${w.completedSets || 0} ${(w.completedSets || 0) === 1 ? 'serie' : 'series'}</span>
-            ${w.prCount ? `<span class="badge badge-pr">🏆 ${w.prCount} PR</span>` : ''}
-          </div>
-          ${w.note ? `<p class="history-detail-note" style="margin-bottom:8px;">📝 ${esc(w.note)}</p>` : ''}
-          ${exBlocks || '<div class="routine-meta">Sin series marcadas</div>'}
-        </article>
-      `;
-    })
-    .join('');
+        .join('')
+    : `<div class="card empty-state"><h3>Sin entrenos en este tag</h3><p>Todavía no has guardado ninguna sesión bajo este tag.</p></div>`;
 
   $main.innerHTML = `
+    ${tagFilterChips}
     <div class="stats-grid">
       <div class="stat-tile">
         <span class="stat-value accent">${totalWorkouts}</span>
@@ -1440,6 +1933,13 @@ function renderHistoryTab() {
     </div>
     ${cardsHtml}
   `;
+
+  $main.querySelectorAll('[data-h-tag]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      historyTagFilter = btn.dataset.hTag;
+      renderHistoryTab();
+    });
+  });
 
   $main.querySelectorAll('[data-hist-del]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1469,9 +1969,17 @@ function renderHistoryTab() {
 // TAB 3: PROGRESS & CHARTS
 // =========================================================
 function renderProgressTab() {
-  // Gather exercises that appear in history first, then all others
+  if (progressTagFilter !== 'all' && !state.tags.some((t) => t.id === progressTagFilter)) {
+    progressTagFilter = state.settings.activeTagId || DEFAULT_TAG_ID;
+  }
+
+  const tagHistory =
+    progressTagFilter === 'all'
+      ? state.history
+      : state.history.filter((w) => (w.tagId || DEFAULT_TAG_ID) === progressTagFilter);
+
   const loggedIds = new Set();
-  for (const w of state.history) {
+  for (const w of tagHistory) {
     for (const ex of w.exercises) {
       if (ex.sets.some((s) => s.completed)) loggedIds.add(ex.exerciseId);
     }
@@ -1481,11 +1989,11 @@ function renderProgressTab() {
   const loggedExercises = allExercises.filter((e) => loggedIds.has(e.id));
   const otherExercises = allExercises.filter((e) => !loggedIds.has(e.id));
 
-  if (!selectedProgressExerciseId) {
+  if (!selectedProgressExerciseId || (!loggedIds.has(selectedProgressExerciseId) && loggedExercises.length)) {
     selectedProgressExerciseId = loggedExercises[0]?.id || allExercises[0]?.id;
   }
 
-  const stats = getExerciseStats(state, selectedProgressExerciseId);
+  const stats = getExerciseStats(state, selectedProgressExerciseId, progressTagFilter);
   const optionsHtml = `
     ${
       loggedExercises.length
@@ -1509,10 +2017,26 @@ function renderProgressTab() {
     </optgroup>
   `;
 
-  // Muscle volume breakdown across all history
+  const tagChipsHtml = `
+    <div class="chip-bar">
+      ${state.tags
+        .map(
+          (t) => `
+          <button class="filter-chip ${progressTagFilter === t.id ? 'active' : ''}" data-p-tag="${esc(t.id)}" style="display:inline-flex; align-items:center; gap:6px;">
+            <span class="tag-dot" style="background:${esc(t.color)};"></span>
+            ${esc(t.name)}
+          </button>
+        `
+        )
+        .join('')}
+      <button class="filter-chip ${progressTagFilter === 'all' ? 'active' : ''}" data-p-tag="all">Todos</button>
+    </div>
+  `;
+
+  // Muscle volume breakdown for selected tag
   const muscleCounts = {};
   let maxMuscleSets = 1;
-  for (const w of state.history) {
+  for (const w of tagHistory) {
     for (const ex of w.exercises) {
       const done = ex.sets.filter((s) => s.completed).length;
       if (!done) continue;
@@ -1539,9 +2063,10 @@ function renderProgressTab() {
         `
         )
         .join('')
-    : '<p style="color:var(--text-muted); font-size:0.86rem; margin:0;">Completa tu primer entreno para ver el reparto de series por grupo muscular.</p>';
+    : '<p style="color:var(--text-muted); font-size:0.86rem; margin:0;">Completa un entreno en este tag para ver el reparto de series por grupo muscular.</p>';
 
   $main.innerHTML = `
+    ${tagChipsHtml}
     <div class="card">
       <div class="form-group" style="margin-bottom:12px;">
         <label class="form-label">Selecciona un ejercicio</label>
@@ -1580,6 +2105,13 @@ function renderProgressTab() {
     </div>
   `;
 
+  $main.querySelectorAll('[data-p-tag]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      progressTagFilter = btn.dataset.pTag;
+      renderProgressTab();
+    });
+  });
+
   document.getElementById('prog-ex-select').addEventListener('change', (e) => {
     selectedProgressExerciseId = e.target.value;
     renderProgressTab();
@@ -1596,7 +2128,7 @@ function renderProgressTab() {
 function renderLineChartSVG(timeline, metric) {
   if (!timeline.length) {
     return `<div style="height:170px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:0.86rem; text-align:center; padding:12px;">
-      Sin registros todavía para este ejercicio.<br>Cuando lo entrenes aparecerá tu gráfica de evolución aquí.
+      Sin registros todavía para este ejercicio en el tag seleccionado.<br>Cuando lo entrenes aparecerá tu gráfica de evolución aquí.
     </div>`;
   }
 
@@ -1625,7 +2157,6 @@ function renderLineChartSVG(timeline, metric) {
   const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
   const area = `${coords[0].x.toFixed(1)},${padT + chartH} ${polyline} ${coords[coords.length - 1].x.toFixed(1)},${padT + chartH}`;
 
-  // 3 horizontal gridlines
   const gridLines = [0, 0.5, 1]
     .map((t) => {
       const y = padT + chartH - t * chartH;
@@ -1674,7 +2205,20 @@ function renderLineChartSVG(timeline, metric) {
 // =========================================================
 function renderSettingsTab() {
   const s = state.settings;
+  const activeTag = getActiveTag(state);
+
   $main.innerHTML = `
+    <div class="card">
+      <h3 class="section-title" style="margin-bottom:8px;">Tags (Históricos separados)</h3>
+      <p style="margin:0 0 12px; font-size:0.82rem; color:var(--text-muted);">
+        Crea tags distintos (ej. <em>Pueblo</em>, <em>Viaje</em>, <em>Gym 2</em>) para que los pesos y PRs de cada sitio no se mezclen.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+        ${state.tags.map((t) => renderTagBadgeHtml(t.id)).join('')}
+      </div>
+      <button class="btn btn-secondary btn-block" id="btn-manage-tags">🏷 Gestionar tags (Activo: ${esc(activeTag.name)})</button>
+    </div>
+
     <div class="card">
       <h3 class="section-title" style="margin-bottom:8px;">Preferencias</h3>
 
@@ -1767,9 +2311,23 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      DragonGymApp v1.0 · PWA Offline-First
+      DragonGymApp v1.1 · PWA Offline-First
     </div>
   `;
+
+  document.getElementById('btn-manage-tags').addEventListener('click', () => {
+    openTagPickerModal({
+      selectedTagId: state.settings.activeTagId,
+      title: 'Gestionar Tags',
+      onSelect: (tagId) => {
+        state.settings.activeTagId = tagId;
+        progressTagFilter = tagId;
+        persist();
+        render();
+        showToast(`🏷 Tag activo: ${getTagById(state, tagId).name}`);
+      }
+    });
+  });
 
   document.getElementById('set-unit').addEventListener('change', (e) => {
     state.settings.unit = e.target.value;
@@ -1837,8 +2395,10 @@ function renderSettingsTab() {
           throw new Error('Formato inválido');
         }
         if (confirm('¿Sobrescribir tus datos actuales con esta copia de seguridad?')) {
-          state = { ...createDefaultState(), ...imported };
-          persist();
+          localStorage.setItem('dragongym_state_v1', JSON.stringify(imported));
+          state = loadState();
+          progressTagFilter = state.settings.activeTagId || DEFAULT_TAG_ID;
+          historyTagFilter = 'all';
           render();
           showToast('Copia restaurada con éxito');
         }
@@ -1850,9 +2410,11 @@ function renderSettingsTab() {
   });
 
   document.getElementById('btn-reset-all').addEventListener('click', () => {
-    if (confirm('¿Borrar TODOS tus entrenos y rutinas y restaurar las rutinas de ejemplo?')) {
+    if (confirm('¿Borrar TODOS tus entrenos, tags y rutinas y restaurar los valores de ejemplo?')) {
       restTimer.stop();
       state = createDefaultState();
+      progressTagFilter = DEFAULT_TAG_ID;
+      historyTagFilter = 'all';
       persist();
       render();
       showToast('App restablecida');

@@ -2,8 +2,9 @@
 
 Aplicación web progresiva (PWA) personal y offline-first para monitorizar entrenamientos de gimnasio desde el móvil.
 
-## Funcionalidades (v1)
-- **Rutinas personalizables:** crea, edita, duplica y reordena tus rutinas (*Pecho y Tríceps*, *Espalda y Bíceps*, *Pierna y Hombro*, etc.) o inicia un entrenamiento libre.
+## Funcionalidades
+- **Rutinas personalizables con Variantes:** crea, edita, duplica y reordena tus rutinas (*Pecho y Tríceps*, *Espalda y Bíceps*, *Pierna y Hombro*, etc.) y añade **ejercicios alternativos (variantes)** a cada hueco para cambiar al instante si una máquina está ocupada sin romper tu rutina habitual.
+- **Tags con histórico separado:** crea tags como *Gym habitual*, *Pueblo*, *Viaje* o *Casa*. Cada tag guarda de forma totalmente independiente sus pesos anteriores, notas de máquina/banco, récords personales (PR) y gráficas de evolución.
 - **Biblioteca de +65 ejercicios en español** organizados por grupo muscular + creación de ejercicios personalizados.
 - **Registro rápido de series:** peso, repeticiones, tipo de serie (Normal, Calentamiento `W`, Drop Set `D`, Al Fallo `F`), referencia de la marca anterior con copiado rápido y detección automática de **Récords Personales (PR)**.
 - **Anotaciones por ejercicio y por sesión:** notas persistentes (asiento, agarre, sensaciones) y opción de actualizar la plantilla al terminar el entreno.
