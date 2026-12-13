@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#181c26"/>
+      <stop offset="100%" stop-color="#090b10"/>
+    </linearGradient>
+    <linearGradient id="ember" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="50%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#dc2626"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="48%">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
+  <!-- Barbell bar -->
+  <rect x="116" y="242" width="280" height="28" rx="14" fill="url(#ember)"/>
+  <!-- Left plates -->
+  <rect x="92" y="168" width="42" height="176" rx="14" fill="url(#ember)"/>
+  <rect x="144" y="196" width="32" height="120" rx="11" fill="#fb923c"/>
+  <!-- Right plates -->
+  <rect x="378" y="168" width="42" height="176" rx="14" fill="url(#ember)"/>
+  <rect x="336" y="196" width="32" height="120" rx="11" fill="#fb923c"/>
+  <!-- Dragon crest / flame crown above center -->
+  <path d="M256 96 C234 134 202 152 206 192 C209 218 232 232 256 232 C280 232 303 218 306 192 C310 152 278 134 256 96 Z M256 146 C267 166 280 176 277 195 C275 207 266 214 256 214 C246 214 237 207 235 195 C232 176 245 166 256 146 Z" fill="url(#ember)"/>
+  <!-- Subtle dragon fangs / chevron below -->
+  <path d="M214 318 L256 362 L298 318 L280 318 L256 342 L232 318 Z" fill="url(#ember)" opacity="0.9"/>
+</svg>
