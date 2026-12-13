@@ -10,7 +10,7 @@ Aplicación web progresiva (PWA) personal y offline-first para monitorizar entre
 - **Anotaciones por ejercicio y por sesión:** notas persistentes (asiento, agarre, sensaciones) y opción de actualizar la plantilla al terminar el entreno.
 - **Temporizador de descanso modificable:** se activa automáticamente al marcar cada serie, configurable en segundos por ejercicio, con ajustes rápidos (`-15s`, `+15s`, `Saltar`), aviso sonoro y vibración. Preciso incluso con la pantalla apagada.
 - **Historial y progreso:** desglose de entrenos pasados, gráfica de evolución (1RM estimado, peso máximo y volumen), reparto por grupo muscular y **calculadora de discos**.
-- **100% privado y offline:** los datos viven en tu móvil (`localStorage`) con copia de seguridad exportable/importable en JSON.
+- **100% privado y offline:** los datos viven en tu móvil (`localStorage`) con copia de seguridad exportable/importable en JSON e **importador directo de CSV de Strong / Hevy** (histórico completo + detección automática de rutinas recientes).
 
 ## Instalar en el móvil (PWA)
 Abre la URL publicada en **GitHub Pages** desde tu móvil:

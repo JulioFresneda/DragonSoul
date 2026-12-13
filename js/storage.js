@@ -437,13 +437,13 @@ export function getExerciseStats(state, exerciseId, tagId = DEFAULT_TAG_ID) {
       const w = Number(s.weight) || 0;
       const r = Number(s.reps) || 0;
       const rm = s.type === 'W' ? 0 : estimate1RM(w, r);
-      const vol = w * r;
+      const vol = Math.max(0, w) * r;
 
       totalSets += 1;
       sessionVolume += vol;
-      if (w > sessionMaxW) sessionMaxW = w;
+      if (w > sessionMaxW || sessionMaxW === 0) sessionMaxW = w;
       if (rm > sessionBest1RM) sessionBest1RM = rm;
-      if (w > maxWeight) maxWeight = w;
+      if (w > maxWeight || (maxWeight === 0 && totalSets === 1)) maxWeight = w;
       if (rm > best1RM) best1RM = rm;
       if (vol > bestSetVolume) bestSetVolume = vol;
     }

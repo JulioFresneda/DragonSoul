@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dragongym-v2';
+const CACHE_NAME = 'dragongym-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './css/styles.css',
   './js/exercises.js',
   './js/storage.js',
+  './js/importer.js',
   './js/timer.js',
   './js/app.js',
   './icons/icon.svg',

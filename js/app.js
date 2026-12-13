@@ -20,6 +20,7 @@ import {
   getWorkoutsThisWeek
 } from './storage.js';
 import { restTimer, formatSeconds, formatDuration } from './timer.js';
+import { parseStrongCSV, applyStrongImport } from './importer.js';
 
 // ---------- State ----------
 let state = loadState();
@@ -30,6 +31,8 @@ let selectedProgressExerciseId = null;
 let selectedProgressMetric = 'best1RM';
 let progressTagFilter = state.settings.activeTagId || DEFAULT_TAG_ID;
 let historyTagFilter = 'all';
+let historySearchQuery = '';
+let historyPageLimit = 25;
 let toastTimeout = null;
 let routineDraft = null;
 
@@ -107,7 +110,7 @@ function calcWorkoutVolume(workout) {
   for (const ex of workout.exercises) {
     for (const s of ex.sets) {
       if (s.completed) {
-        total += (Number(s.weight) || 0) * (Number(s.reps) || 0);
+        total += Math.max(0, Number(s.weight) || 0) * (Number(s.reps) || 0);
       }
     }
   }
@@ -510,6 +513,21 @@ function renderRoutinesTab() {
       <button class="btn btn-secondary" id="btn-free-workout">⚡ Entreno libre</button>
     </div>
 
+    ${
+      totalCount === 0
+        ? `<div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-color:rgba(56,189,248,0.3); background:rgba(56,189,248,0.06);">
+             <div style="font-size:0.83rem;">
+               <strong>¿Vienes de Strong?</strong>
+               <div style="color:var(--text-muted); font-size:0.76rem;">Importa tu histórico y rutinas desde CSV</div>
+             </div>
+             <label class="btn btn-secondary btn-sm" style="cursor:pointer; white-space:nowrap;">
+               📥 Importar CSV
+               <input type="file" id="input-import-strong-home" accept=".csv,text/csv" style="display:none;">
+             </label>
+           </div>`
+        : ''
+    }
+
     <div class="section-row">
       <h2 class="section-title">Mis rutinas</h2>
       <button class="btn btn-ghost btn-sm" id="btn-open-library">Ejercicios →</button>
@@ -536,6 +554,7 @@ function renderRoutinesTab() {
   document.getElementById('btn-empty-new-routine')?.addEventListener('click', () => openRoutineEditor(null));
   document.getElementById('btn-free-workout')?.addEventListener('click', () => startWorkoutFromRoutine(null));
   document.getElementById('btn-open-library')?.addEventListener('click', openExerciseLibraryModal);
+  document.getElementById('input-import-strong-home')?.addEventListener('change', handleStrongCsvFileInput);
 
   $main.querySelectorAll('[data-action="start-routine"]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -642,7 +661,7 @@ function renderRoutineEditorModal(isEditing) {
                 </div>
                 <div>
                   <label>Peso (${unit()})</label>
-                  <input class="input" type="number" step="0.5" min="0" inputmode="decimal" data-ed-field="weight" data-idx="${idx}" value="${defaultW}">
+                  <input class="input" type="number" step="any" inputmode="decimal" data-ed-field="weight" data-idx="${idx}" value="${defaultW}">
                 </div>
                 <div>
                   <label>Desc. (s)</label>
@@ -709,8 +728,8 @@ function renderRoutineEditorModal(isEditing) {
           const r = Math.max(1, parseInt(input.value, 10) || 10);
           ex.sets.forEach((s) => (s.reps = r));
         } else if (field === 'weight') {
-          const w = Math.max(0, parseFloat(input.value) || 0);
-          ex.sets.forEach((s) => (s.weight = w));
+          const w = parseFloat(input.value);
+          ex.sets.forEach((s) => (s.weight = Number.isFinite(w) ? w : 0));
         } else if (field === 'restSeconds') {
           ex.restSeconds = Math.max(10, parseInt(input.value, 10) || state.settings.defaultRest);
         } else if (field === 'note') {
@@ -1154,7 +1173,7 @@ function renderActiveWorkout() {
                   <button class="set-prev" data-act="copy-prev" data-pw="${prevSet?.weight ?? ''}" data-pr="${prevSet?.reps ?? ''}" title="Toca para copiar marca anterior (${esc(wkTag.name)})" style="text-align:left;">
                     ${esc(prevText)}
                   </button>
-                  <input class="set-input" type="number" step="0.5" min="0" inputmode="decimal" placeholder="0" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
+                  <input class="set-input" type="number" step="any" inputmode="decimal" placeholder="0" data-field="weight" value="${s.weight === '' ? '' : esc(s.weight)}">
                   <input class="set-input" type="number" min="0" inputmode="numeric" placeholder="0" data-field="reps" value="${s.reps === '' ? '' : esc(s.reps)}">
                   <button class="set-check-btn" data-act="toggle-set" aria-label="Marcar serie completada">
                     ✓
@@ -1821,10 +1840,22 @@ function openFinishWorkoutModal() {
 // TAB 2: HISTORY
 // =========================================================
 function renderHistoryTab() {
-  const filteredHistory =
+  const byTag =
     historyTagFilter === 'all'
       ? state.history
       : state.history.filter((w) => (w.tagId || DEFAULT_TAG_ID) === historyTagFilter);
+
+  const q = historySearchQuery.trim().toLowerCase();
+  const filteredHistory = q
+    ? byTag.filter((w) => {
+        if (w.name.toLowerCase().includes(q)) return true;
+        if ((w.note || '').toLowerCase().includes(q)) return true;
+        return w.exercises.some((ex) => {
+          const info = getExerciseById(state, ex.exerciseId);
+          return info.name.toLowerCase().includes(q) || (ex.note || '').toLowerCase().includes(q);
+        });
+      })
+    : byTag;
 
   const totalWorkouts = filteredHistory.length;
   const totalVol = filteredHistory.reduce((acc, w) => acc + (w.volume || 0), 0);
@@ -1851,8 +1882,14 @@ function renderHistoryTab() {
     $main.innerHTML = `
       <div class="card empty-state">
         <h3>Aún no hay entrenamientos</h3>
-        <p>Inicia una rutina desde la pestaña Rutinas y al terminar aparecerá aquí tu historial completo.</p>
-        <button class="btn btn-primary" id="btn-go-routines">Ir a Rutinas</button>
+        <p>Inicia una rutina desde la pestaña Rutinas o importa tu histórico CSV de Strong.</p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn-primary" id="btn-go-routines">Ir a Rutinas</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            📥 Importar CSV de Strong
+            <input type="file" id="input-import-strong-hist" accept=".csv,text/csv" style="display:none;">
+          </label>
+        </div>
       </div>
     `;
     document.getElementById('btn-go-routines').addEventListener('click', () => {
@@ -1860,11 +1897,15 @@ function renderHistoryTab() {
       $navItems.forEach((n) => n.classList.toggle('active', n.dataset.tab === 'routines'));
       render();
     });
+    document.getElementById('input-import-strong-hist')?.addEventListener('change', handleStrongCsvFileInput);
     return;
   }
 
-  const cardsHtml = filteredHistory.length
-    ? filteredHistory
+  const visibleHistory = filteredHistory.slice(0, historyPageLimit);
+  const remainingCount = filteredHistory.length - visibleHistory.length;
+
+  const cardsHtml = visibleHistory.length
+    ? visibleHistory
         .map((w) => {
           const exBlocks = w.exercises
             .map((ex) => {
@@ -1913,10 +1954,13 @@ function renderHistoryTab() {
           `;
         })
         .join('')
-    : `<div class="card empty-state"><h3>Sin entrenos en este tag</h3><p>Todavía no has guardado ninguna sesión bajo este tag.</p></div>`;
+    : `<div class="card empty-state"><h3>Sin resultados</h3><p>No hay sesiones que coincidan con el filtro o búsqueda.</p></div>`;
 
   $main.innerHTML = `
     ${tagFilterChips}
+    <div style="margin-bottom:12px;">
+      <input id="hist-search" class="input" type="search" placeholder="Buscar por rutina, ejercicio o nota..." value="${esc(historySearchQuery)}">
+    </div>
     <div class="stats-grid">
       <div class="stat-tile">
         <span class="stat-value accent">${totalWorkouts}</span>
@@ -1932,11 +1976,33 @@ function renderHistoryTab() {
       </div>
     </div>
     ${cardsHtml}
+    ${
+      remainingCount > 0
+        ? `<button class="btn btn-secondary btn-block" id="btn-hist-more">Cargar 25 más (quedan ${remainingCount})</button>`
+        : ''
+    }
   `;
+
+  const searchInput = document.getElementById('hist-search');
+  if (historySearchQuery) {
+    searchInput.focus();
+    searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+  }
+  searchInput.addEventListener('input', (e) => {
+    historySearchQuery = e.target.value;
+    historyPageLimit = 25;
+    renderHistoryTab();
+  });
+
+  document.getElementById('btn-hist-more')?.addEventListener('click', () => {
+    historyPageLimit += 25;
+    renderHistoryTab();
+  });
 
   $main.querySelectorAll('[data-h-tag]').forEach((btn) => {
     btn.addEventListener('click', () => {
       historyTagFilter = btn.dataset.hTag;
+      historyPageLimit = 25;
       renderHistoryTab();
     });
   });
@@ -2168,12 +2234,21 @@ function renderLineChartSVG(timeline, metric) {
     })
     .join('');
 
+  // Find peak index so long histories still highlight start, peak, and latest
+  let peakIdx = 0;
+  for (let i = 1; i < coords.length; i++) {
+    if (coords[i].val > coords[peakIdx].val) peakIdx = i;
+  }
+
   const pointsHtml = coords
     .map((c, idx) => {
-      const showLabel = coords.length <= 6 || idx === 0 || idx === coords.length - 1;
-      const dateStr = new Date(c.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+      const isEdge = idx === 0 || idx === coords.length - 1;
+      const isPeak = idx === peakIdx && coords.length > 6;
+      const showDot = coords.length <= 24 || isEdge || isPeak;
+      const showLabel = coords.length <= 6 || isEdge || (isPeak && Math.abs(c.x - coords[0].x) > 45 && Math.abs(c.x - coords[coords.length - 1].x) > 45);
+      const dateStr = new Date(c.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: coords.length > 15 ? '2-digit' : undefined });
       return `
-        <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="#f97316" stroke="#090b10" stroke-width="2"/>
+        ${showDot ? `<circle cx="${c.x}" cy="${c.y}" r="${coords.length > 24 ? 3.8 : 4.2}" fill="#f97316" stroke="#090b10" stroke-width="1.8"/>` : ''}
         ${
           showLabel
             ? `<text x="${c.x}" y="${c.y - 9}" text-anchor="middle" fill="#f3f5f9" font-size="10" font-weight="700">${c.val}</text>
@@ -2296,12 +2371,23 @@ function renderSettingsTab() {
     </div>
 
     <div class="card">
+      <h3 class="section-title" style="margin-bottom:6px;">Importar desde otra app</h3>
+      <p style="margin:0 0 12px; font-size:0.82rem; color:var(--text-muted);">
+        Trae todo tu histórico de entrenos, pesos, descansos, notas y rutinas desde un archivo <strong>CSV de Strong</strong> (o Hevy).
+      </p>
+      <label class="btn btn-primary btn-block btn-sm" style="cursor:pointer;">
+        📥 Importar CSV de Strong
+        <input type="file" id="input-import-strong" accept=".csv,text/csv" style="display:none;">
+      </label>
+    </div>
+
+    <div class="card">
       <h3 class="section-title" style="margin-bottom:6px;">Copia de seguridad</h3>
       <p style="margin:0 0 12px; font-size:0.82rem; color:var(--text-muted);">
         Todos tus datos se guardan localmente en tu móvil. Exporta una copia JSON de vez en cuando o si cambias de teléfono.
       </p>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
-        <button class="btn btn-primary btn-sm" id="btn-export-json">⬇ Exportar JSON</button>
+        <button class="btn btn-secondary btn-sm" id="btn-export-json">⬇ Exportar JSON</button>
         <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
           ⬆ Importar JSON
           <input type="file" id="input-import-json" accept="application/json" style="display:none;">
@@ -2311,7 +2397,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      DragonGymApp v1.1 · PWA Offline-First
+      DragonGymApp v1.2 · PWA Offline-First
     </div>
   `;
 
@@ -2371,6 +2457,7 @@ function renderSettingsTab() {
 
   document.getElementById('btn-set-library').addEventListener('click', openExerciseLibraryModal);
   document.getElementById('btn-set-plates').addEventListener('click', openPlateCalculatorModal);
+  document.getElementById('input-import-strong').addEventListener('change', handleStrongCsvFileInput);
 
   document.getElementById('btn-export-json').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -2419,6 +2506,150 @@ function renderSettingsTab() {
       render();
       showToast('App restablecida');
     }
+  });
+}
+
+// =========================================================
+// STRONG / HEVY CSV IMPORT FLOW
+// =========================================================
+function handleStrongCsvFileInput(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const inputEl = e.target;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = parseStrongCSV(reader.result, state);
+      openStrongImportPreviewModal(parsed, file.name);
+    } catch (err) {
+      showToast(`Error CSV: ${err.message || 'formato no reconocido'}`);
+    } finally {
+      inputEl.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function openStrongImportPreviewModal(parsed, fileName) {
+  const starterIds = new Set(['rt_pecho_triceps', 'rt_espalda_biceps', 'rt_pierna_hombro']);
+  const hasStarterRoutines = state.routines.some((r) => starterIds.has(r.id));
+
+  const formatShortDate = (iso) =>
+    iso ? new Date(iso).toLocaleDateString('es-ES', { month: 'short', year: 'numeric' }) : '';
+  const dateRange =
+    parsed.dateMin && parsed.dateMax
+      ? `${formatShortDate(parsed.dateMin)} – ${formatShortDate(parsed.dateMax)}`
+      : '';
+
+  const tagOptions = state.tags
+    .map(
+      (t) =>
+        `<option value="${esc(t.id)}" ${t.id === state.settings.activeTagId ? 'selected' : ''}>${esc(t.name)}</option>`
+    )
+    .join('');
+
+  const routinesCheckList = parsed.routineCandidates
+    .map((rc, idx) => {
+      const exCount = rc.latestWorkout.exercises.length;
+      return `
+        <label class="picker-item" style="cursor:pointer; padding:10px 12px;">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+            <input type="checkbox" class="imp-rt-chk" data-rt-name="${esc(rc.name)}" ${rc.recommended ? 'checked' : ''} style="width:18px; height:18px; accent-color:var(--accent); flex-shrink:0;">
+            <div style="min-width:0;">
+              <div class="picker-item-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(rc.name)}</div>
+              <div class="picker-item-sub">${rc.count} ${rc.count === 1 ? 'vez' : 'veces'} · ${exCount} ej. · Último: ${formatRelativeDate(rc.lastDate)}</div>
+            </div>
+          </div>
+          ${rc.recommended ? '<span class="badge badge-accent">Reciente</span>' : ''}
+        </label>
+      `;
+    })
+    .join('');
+
+  const html = `
+    <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:10px; word-break:break-all;">
+      Archivo: <strong>${esc(fileName)}</strong>${dateRange ? ` (${esc(dateRange)})` : ''}
+    </div>
+
+    <div class="stats-grid" style="margin-bottom:14px;">
+      <div class="stat-tile"><span class="stat-value accent">${parsed.workouts.length}</span><span class="stat-label">Entrenos</span></div>
+      <div class="stat-tile"><span class="stat-value">${parsed.totalSets.toLocaleString('es-ES')}</span><span class="stat-label">Series</span></div>
+      <div class="stat-tile"><span class="stat-value">${parsed.newExercises.length}</span><span class="stat-label">Ej. nuevos</span></div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Guardar histórico bajo el Tag</label>
+      <select id="imp-target-tag" class="select">${tagOptions}</select>
+    </div>
+
+    <div class="section-row" style="margin:12px 0 6px;">
+      <span class="section-title">Crear rutinas (${parsed.routineCandidates.length})</span>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn btn-ghost btn-sm" id="imp-sel-recent" style="padding:4px 8px; min-height:28px;">Recientes</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="imp-sel-all" style="padding:4px 8px; min-height:28px;">Todas</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="imp-sel-none" style="padding:4px 8px; min-height:28px;">Ninguna</button>
+      </div>
+    </div>
+    <p style="margin:0 0 8px; font-size:0.78rem; color:var(--text-muted);">
+      Hemos preseleccionado tus rutinas más recientes (con tus últimos pesos, series y tiempos de descanso).
+    </p>
+    <div class="picker-list" style="max-height:220px; overflow-y:auto; margin-bottom:14px; padding-right:2px;">
+      ${routinesCheckList}
+    </div>
+
+    ${
+      hasStarterRoutines
+        ? `<label style="display:flex; align-items:center; gap:9px; font-size:0.84rem; margin-bottom:14px; cursor:pointer;">
+             <input type="checkbox" id="imp-replace-starters" checked style="width:18px; height:18px; accent-color:var(--accent);">
+             <span>Quitar las 3 rutinas de ejemplo iniciales</span>
+           </label>`
+        : ''
+    }
+
+    <div style="display:flex; gap:10px;">
+      <button class="btn btn-secondary" style="flex:1;" id="btn-imp-cancel">Cancelar</button>
+      <button class="btn btn-primary" style="flex:2;" id="btn-imp-confirm">Importar ahora</button>
+    </div>
+  `;
+
+  openModal('Importar histórico de Strong', html, (body) => {
+    const chks = () => Array.from(body.querySelectorAll('.imp-rt-chk'));
+
+    body.querySelector('#imp-sel-all').addEventListener('click', () => {
+      chks().forEach((c) => (c.checked = true));
+    });
+    body.querySelector('#imp-sel-none').addEventListener('click', () => {
+      chks().forEach((c) => (c.checked = false));
+    });
+    body.querySelector('#imp-sel-recent').addEventListener('click', () => {
+      const recNames = new Set(parsed.routineCandidates.filter((r) => r.recommended).map((r) => r.name));
+      chks().forEach((c) => (c.checked = recNames.has(c.dataset.rtName)));
+    });
+
+    body.querySelector('#btn-imp-cancel').addEventListener('click', closeModal);
+    body.querySelector('#btn-imp-confirm').addEventListener('click', () => {
+      const targetTagId = body.querySelector('#imp-target-tag').value;
+      const selectedRoutineNames = chks()
+        .filter((c) => c.checked)
+        .map((c) => c.dataset.rtName);
+      const replaceStarterRoutines = Boolean(body.querySelector('#imp-replace-starters')?.checked);
+
+      const summary = applyStrongImport(state, parsed, {
+        targetTagId,
+        selectedRoutineNames,
+        replaceStarterRoutines,
+        skipDuplicates: true
+      });
+
+      persist();
+      closeModal();
+      currentTab = 'routines';
+      $navItems.forEach((n) => n.classList.toggle('active', n.dataset.tab === currentTab));
+      render();
+
+      const dupNote = summary.skippedWorkouts ? ` (${summary.skippedWorkouts} duplicados omitidos)` : '';
+      showToast(`🔥 Importados ${summary.importedWorkouts} entrenos y ${summary.createdRoutines} rutinas${dupNote}`);
+    });
   });
 }
 
