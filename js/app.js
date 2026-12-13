@@ -650,7 +650,7 @@ function renderRoutineEditorModal(isEditing) {
             <div class="editor-ex-card" data-idx="${idx}">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                 <div>
-                  <div style="font-weight:800; color:#fb923c;">${esc(info.name)}${renderUnilateralBadge(ex.exerciseId)}</div>
+                  <div style="font-weight:800; color:var(--accent-light);">${esc(info.name)}${renderUnilateralBadge(ex.exerciseId)}</div>
                   <div style="font-size:0.74rem; color:var(--text-muted);">${esc(info.muscle)}</div>
                 </div>
                 <div style="display:flex; gap:4px;">
@@ -2461,7 +2461,7 @@ function renderLineChartSVG(timeline, metric) {
       const showLabel = coords.length <= 6 || isEdge || (isPeak && Math.abs(c.x - coords[0].x) > 45 && Math.abs(c.x - coords[coords.length - 1].x) > 45);
       const dateStr = new Date(c.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: coords.length > 15 ? '2-digit' : undefined });
       return `
-        ${showDot ? `<circle cx="${c.x}" cy="${c.y}" r="${coords.length > 24 ? 3.8 : 4.2}" fill="#f97316" stroke="#090b10" stroke-width="1.8"/>` : ''}
+        ${showDot ? `<circle cx="${c.x}" cy="${c.y}" r="${coords.length > 24 ? 3.8 : 4.2}" fill="#0099ff" stroke="#070a12" stroke-width="1.8"/>` : ''}
         ${
           showLabel
             ? `<text x="${c.x}" y="${c.y - 9}" text-anchor="middle" fill="#f3f5f9" font-size="10" font-weight="700">${c.val}</text>
@@ -2476,13 +2476,13 @@ function renderLineChartSVG(timeline, metric) {
     <svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="chartAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#f97316" stop-opacity="0.35"/>
-          <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+          <stop offset="0%" stop-color="#0099ff" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#0099ff" stop-opacity="0"/>
         </linearGradient>
       </defs>
       ${gridLines}
       ${coords.length > 1 ? `<polygon points="${area}" fill="url(#chartAreaGrad)"/>` : ''}
-      ${coords.length > 1 ? `<polyline points="${polyline}" fill="none" stroke="#f97316" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+      ${coords.length > 1 ? `<polyline points="${polyline}" fill="none" stroke="#0099ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
       ${pointsHtml}
     </svg>
   `;
@@ -2610,7 +2610,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      DragonGymApp v1.3 · PWA Offline-First
+      DragonGymApp v1.4 · PWA Offline-First
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
       </div>
@@ -2945,7 +2945,7 @@ function openPlateCalculatorModal() {
 
     summary.innerHTML = `
       <div style="font-weight:800; font-size:0.95rem; margin-bottom:4px;">Por cada lado (${perSide} ${unit()}):</div>
-      <div style="color:#fb923c; font-weight:700;">${listText || 'Ningún disco'}</div>
+      <div style="color:var(--accent-light); font-weight:700;">${listText || 'Ningún disco'}</div>
       ${rem > 0 ? `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">Resto no cubierto por lado: ${rem} ${unit()}</div>` : ''}
     `;
   };

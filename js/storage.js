@@ -5,13 +5,13 @@ const STORAGE_KEY = 'dragongym_state_v1';
 export const DEFAULT_TAG_ID = 'default';
 
 export const TAG_COLORS = [
-  '#f97316',
-  '#38bdf8',
+  '#0099ff',
+  '#2dd4bf',
   '#10b981',
   '#a855f7',
   '#f43f5e',
   '#eab308',
-  '#14b8a6'
+  '#6366f1'
 ];
 
 export function uid(prefix = 'id') {
@@ -20,7 +20,7 @@ export function uid(prefix = 'id') {
 
 function createStarterTags() {
   return [
-    { id: DEFAULT_TAG_ID, name: 'Gym habitual', color: '#f97316' }
+    { id: DEFAULT_TAG_ID, name: 'Gym habitual', color: '#0099ff' }
   ];
 }
 
@@ -243,8 +243,11 @@ export function createDefaultState() {
 function normalizeState(parsed) {
   const defaults = createDefaultState();
   const tags = Array.isArray(parsed.tags) && parsed.tags.length ? parsed.tags : defaults.tags;
-  if (!tags.some((t) => t.id === DEFAULT_TAG_ID)) {
-    tags.unshift({ id: DEFAULT_TAG_ID, name: 'Gym habitual', color: '#f97316' });
+  const defTag = tags.find((t) => t.id === DEFAULT_TAG_ID);
+  if (!defTag) {
+    tags.unshift({ id: DEFAULT_TAG_ID, name: 'Gym habitual', color: '#0099ff' });
+  } else if (defTag.color === '#f97316') {
+    defTag.color = '#0099ff';
   }
 
   const routines = (Array.isArray(parsed.routines) ? parsed.routines : defaults.routines).map((rt) => ({
@@ -324,7 +327,7 @@ export function getTagById(state, tagId) {
     state.tags.find((t) => t.id === DEFAULT_TAG_ID) || {
       id: DEFAULT_TAG_ID,
       name: 'Gym habitual',
-      color: '#f97316'
+      color: '#0099ff'
     }
   );
 }

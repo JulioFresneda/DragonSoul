@@ -1,31 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#181c26"/>
-      <stop offset="100%" stop-color="#090b10"/>
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#050811"/>
     </linearGradient>
-    <linearGradient id="ember" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fbbf24"/>
-      <stop offset="50%" stop-color="#f97316"/>
-      <stop offset="100%" stop-color="#dc2626"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="45%" r="48%">
-      <stop offset="0%" stop-color="#f97316" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+    <radialGradient id="glow" cx="52%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#0099ff" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#0066ff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0066ff" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="dragon" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="42%" stop-color="#00a3ff"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="dragonAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
   </defs>
+
+  <!-- Background squircle -->
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
   <rect width="512" height="512" rx="112" fill="url(#glow)"/>
-  <!-- Barbell bar -->
-  <rect x="116" y="242" width="280" height="28" rx="14" fill="url(#ember)"/>
-  <!-- Left plates -->
-  <rect x="92" y="168" width="42" height="176" rx="14" fill="url(#ember)"/>
-  <rect x="144" y="196" width="32" height="120" rx="11" fill="#fb923c"/>
-  <!-- Right plates -->
-  <rect x="378" y="168" width="42" height="176" rx="14" fill="url(#ember)"/>
-  <rect x="336" y="196" width="32" height="120" rx="11" fill="#fb923c"/>
-  <!-- Dragon crest / flame crown above center -->
-  <path d="M256 96 C234 134 202 152 206 192 C209 218 232 232 256 232 C280 232 303 218 306 192 C310 152 278 134 256 96 Z M256 146 C267 166 280 176 277 195 C275 207 266 214 256 214 C246 214 237 207 235 195 C232 176 245 166 256 146 Z" fill="url(#ember)"/>
-  <!-- Subtle dragon fangs / chevron below -->
-  <path d="M214 318 L256 362 L298 318 L280 318 L256 342 L232 318 Z" fill="url(#ember)" opacity="0.9"/>
+
+  <!-- Minimalist geometric dragon silhouette (facing right) -->
+  <g fill="url(#dragon)">
+    <!-- Upper sweeping horn + brow + snout + upper jaw -->
+    <path d="M 104 128
+             C 158 118, 212 130, 256 164
+             L 294 148
+             C 308 168, 326 184, 356 196
+             L 414 218
+             C 424 222, 426 234, 418 242
+             L 382 270
+             L 360 254
+             L 340 264
+             L 314 248
+             L 262 256
+             L 296 286
+             L 372 288
+             L 346 318
+             C 316 324, 286 320, 258 308
+             C 246 346, 258 386, 294 416
+             C 220 412, 162 368, 152 296
+             C 146 254, 162 222, 186 198
+             C 154 176, 126 154, 104 128 Z"/>
+
+    <!-- Secondary lower horn / crest spike -->
+    <path d="M 90 198
+             C 122 192, 152 200, 174 216
+             C 158 232, 146 248, 142 266
+             C 124 238, 108 216, 90 198 Z" opacity="0.9"/>
+
+    <!-- Minimalist neck dorsal fin -->
+    <path d="M 118 286
+             L 142 298
+             C 144 334, 156 364, 178 390
+             C 142 368, 120 330, 118 286 Z" opacity="0.8"/>
+  </g>
+
+  <!-- Negative-space dark cut for fierce eye & jaw definition -->
+  <path d="M 272 208 L 324 218 L 296 232 Z" fill="#060911"/>
+  <!-- Glowing electric cyan eye core -->
+  <path d="M 284 213 L 315 219 L 297 227 Z" fill="url(#dragonAccent)"/>
+
+  <!-- Subtle minimal energy slash along neck -->
+  <path d="M 218 274 C 202 312, 210 352, 240 384" fill="none" stroke="#060911" stroke-width="11" stroke-linecap="round"/>
 </svg>

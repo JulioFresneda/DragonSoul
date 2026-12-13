@@ -1,25 +1,26 @@
 :root {
-  --bg: #090b10;
-  --surface: #121620;
-  --surface-2: #19202e;
-  --surface-3: #222b3d;
+  --bg: #070a12;
+  --surface: #0f1523;
+  --surface-2: #161f33;
+  --surface-3: #1e2a44;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #f3f5f9;
-  --text-muted: #8f9bb3;
-  --text-dim: #626e85;
-  --accent: #f97316;
-  --accent-2: #ea580c;
-  --accent-glow: rgba(249, 115, 22, 0.18);
-  --accent-gradient: linear-gradient(135deg, #fb923c 0%, #f97316 45%, #dc2626 100%);
+  --text: #f3f6fc;
+  --text-muted: #8f9eb8;
+  --text-dim: #61708c;
+  --accent: #0099ff;
+  --accent-2: #0077e6;
+  --accent-light: #38bdf8;
+  --accent-glow: rgba(0, 153, 255, 0.18);
+  --accent-gradient: linear-gradient(135deg, #38bdf8 0%, #0099ff 48%, #2563eb 100%);
   --success: #10b981;
   --success-bg: rgba(16, 185, 129, 0.14);
   --warning: #f59e0b;
   --warning-bg: rgba(245, 158, 11, 0.14);
   --danger: #ef4444;
   --danger-bg: rgba(239, 68, 68, 0.14);
-  --info: #38bdf8;
-  --info-bg: rgba(56, 189, 248, 0.14);
+  --info: #2dd4bf;
+  --info-bg: rgba(45, 212, 191, 0.14);
 
   --radius-sm: 10px;
   --radius-md: 14px;
@@ -82,7 +83,7 @@ button {
   align-items: center;
   justify-content: space-between;
   padding: calc(12px + var(--safe-top)) 16px 12px;
-  background: rgba(9, 11, 16, 0.88);
+  background: rgba(7, 10, 18, 0.88);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
@@ -236,7 +237,7 @@ button {
 .btn-primary {
   background: var(--accent-gradient);
   color: #fff;
-  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.28);
+  box-shadow: 0 6px 20px rgba(0, 153, 255, 0.32);
 }
 
 .btn-secondary {
@@ -344,7 +345,7 @@ button {
 
 .badge-accent {
   background: var(--accent-glow);
-  color: #fb923c;
+  color: var(--accent-light);
 }
 
 .badge-pr {
@@ -384,7 +385,7 @@ button {
 .filter-chip.active {
   background: var(--accent-glow);
   border-color: var(--accent);
-  color: #fb923c;
+  color: var(--accent-light);
 }
 
 /* Inputs & Forms */
@@ -471,8 +472,8 @@ button {
   justify-content: space-between;
   padding: 12px 16px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #1d2435 0%, #151925 100%);
-  border: 1px solid rgba(249, 115, 22, 0.45);
+  background: linear-gradient(135deg, #162238 0%, #0f1626 100%);
+  border: 1px solid rgba(0, 153, 255, 0.5);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
   cursor: pointer;
 }
@@ -506,14 +507,14 @@ button {
   height: 10px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7);
+  box-shadow: 0 0 0 0 rgba(0, 153, 255, 0.7);
   animation: pulse 1.6s infinite;
 }
 
 @keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7); }
-  70% { box-shadow: 0 0 0 10px rgba(249, 115, 22, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(0, 153, 255, 0.7); }
+  70% { box-shadow: 0 0 0 10px rgba(0, 153, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(0, 153, 255, 0); }
 }
 
 /* Floating Rest Timer Bar */
@@ -525,8 +526,8 @@ button {
   width: calc(100% - 24px);
   max-width: 536px;
   z-index: 50;
-  background: #141b29;
-  border: 1px solid rgba(249, 115, 22, 0.5);
+  background: #0f182a;
+  border: 1px solid rgba(0, 153, 255, 0.55);
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
@@ -579,7 +580,7 @@ body.workout-open .rest-timer-bar {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
-  color: #fb923c;
+  color: var(--accent-light);
 }
 
 .rest-timer-controls {
@@ -701,7 +702,7 @@ body.workout-open .rest-timer-bar {
   margin: 0;
   font-size: 1rem;
   font-weight: 800;
-  color: #fb923c;
+  color: var(--accent-light);
 }
 
 .ex-card-sub {
@@ -1004,7 +1005,7 @@ body.workout-open .rest-timer-bar {
 .history-detail-ex h4 {
   margin: 0 0 4px;
   font-size: 0.9rem;
-  color: #fb923c;
+  color: var(--accent-light);
 }
 
 .history-detail-note {
@@ -1304,10 +1305,10 @@ body.workout-open .rest-timer-bar {
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--info-bg);
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  border: 1px solid rgba(45, 212, 191, 0.35);
   font-size: 0.76rem;
   font-weight: 700;
-  color: #7dd3fc;
+  color: #5eead4;
 }
 
 .variant-chip:active {
@@ -1316,7 +1317,7 @@ body.workout-open .rest-timer-bar {
 
 .variant-origin-note {
   font-size: 0.74rem;
-  color: #7dd3fc;
+  color: #5eead4;
   margin-top: 2px;
 }
 
