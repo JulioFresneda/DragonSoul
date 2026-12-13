@@ -2611,6 +2611,9 @@ function renderSettingsTab() {
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
       DragonGymApp v1.3 · PWA Offline-First
+      <div style="margin-top:8px;">
+        <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
+      </div>
     </div>
   `;
 
@@ -2707,6 +2710,23 @@ function renderSettingsTab() {
       }
     };
     reader.readAsText(file);
+  });
+
+  document.getElementById('btn-force-update')?.addEventListener('click', async () => {
+    showToast('Buscando nueva versión...');
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      }
+    } catch (_) {
+      // Ignore
+    }
+    window.location.reload();
   });
 
   document.getElementById('btn-reset-all').addEventListener('click', () => {
@@ -2961,10 +2981,22 @@ function openPlateCalculatorModal() {
 
 // ---------- Service Worker Registration & Boot ----------
 if ('serviceWorker' in navigator) {
+  let reloadingForSw = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadingForSw) return;
+    reloadingForSw = true;
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('SW registration failed:', err);
-    });
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch((err) => {
+        console.warn('SW registration failed:', err);
+      });
   });
 }
 
