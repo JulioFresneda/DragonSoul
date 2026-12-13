@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dragongym-v6';
+const CACHE_NAME = 'dragongym-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -9,9 +9,9 @@ const ASSETS = [
   './js/importer.js',
   './js/timer.js',
   './js/app.js',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/dragon-192.png',
+  './icons/dragon-512.png',
+  './icons/dragon-180.png'
 ];
 
 self.addEventListener('install', (event) => {
