@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dragonsoul-v10';
+const CACHE_NAME = 'dragonsoul-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -9,9 +9,9 @@ const ASSETS = [
   './js/importer.js',
   './js/timer.js',
   './js/app.js',
-  './icons/dragon-192.png',
-  './icons/dragon-512.png',
-  './icons/dragon-180.png'
+  './icons/dragonsoul-192.png',
+  './icons/dragonsoul-512.png',
+  './icons/dragonsoul-180.png'
 ];
 
 self.addEventListener('install', (event) => {
