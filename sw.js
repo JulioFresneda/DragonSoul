@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dragonsoul-v13';
+const CACHE_NAME = 'dragonsoul-v14';
 const ASSETS = [
   './',
   './index.html',

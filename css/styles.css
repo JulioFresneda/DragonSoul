@@ -3,8 +3,8 @@
   --surface: #0f1523;
   --surface-2: #161f33;
   --surface-3: #1e2a44;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.20);
   --text: #f3f6fc;
   --text-muted: #8f9eb8;
   --text-dim: #61708c;
@@ -22,9 +22,9 @@
   --info: #2dd4bf;
   --info-bg: rgba(45, 212, 191, 0.14);
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
   --nav-height: 66px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -53,6 +53,7 @@ html, body {
 button, input, select, textarea {
   font-family: inherit;
   color: inherit;
+  border-radius: 0;
 }
 
 button {
@@ -98,7 +99,7 @@ button {
 }
 
 .brand-logo {
-  border-radius: 9px;
+  border-radius: 0;
   flex-shrink: 0;
   box-shadow: 0 0 14px rgba(0, 153, 255, 0.22);
   transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease;
@@ -130,7 +131,7 @@ button {
 .icon-btn {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
@@ -176,7 +177,7 @@ button {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 0;
   padding: 16px;
   margin-bottom: 12px;
 }
@@ -200,7 +201,7 @@ button {
 .stat-tile {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 0;
   padding: 12px 10px;
   text-align: center;
 }
@@ -232,7 +233,7 @@ button {
   gap: 8px;
   min-height: 44px;
   padding: 10px 16px;
-  border-radius: var(--radius-md);
+  border-radius: 0;
   font-weight: 700;
   font-size: 0.94rem;
   transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
@@ -278,7 +279,7 @@ button {
   min-height: 36px;
   padding: 6px 12px;
   font-size: 0.84rem;
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .quick-actions-row {
@@ -344,7 +345,7 @@ button {
   align-items: center;
   gap: 4px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 0.72rem;
   font-weight: 700;
   background: var(--surface-2);
@@ -382,7 +383,7 @@ button {
 .filter-chip {
   flex-shrink: 0;
   padding: 7px 13px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 0.82rem;
   font-weight: 600;
   background: var(--surface);
@@ -413,7 +414,7 @@ button {
   width: 100%;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: 0;
   padding: 11px 13px;
   font-size: 1rem;
   color: var(--text);
@@ -456,7 +457,7 @@ button {
   justify-content: center;
   gap: 3px;
   padding: 6px 4px;
-  border-radius: 12px;
+  border-radius: 0;
   color: var(--text-dim);
   font-size: 0.7rem;
   font-weight: 600;
@@ -473,7 +474,7 @@ button {
   top: 0;
   width: 22px;
   height: 2.5px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--accent-light);
   opacity: 0;
   transform: scaleX(0.4);
@@ -506,7 +507,7 @@ button {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-radius: 16px;
+  border-radius: 0;
   background: linear-gradient(135deg, #162238 0%, #0f1626 100%);
   border: 1px solid rgba(0, 153, 255, 0.5);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
@@ -541,7 +542,7 @@ button {
 .pulse-dot {
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
   box-shadow: 0 0 0 0 rgba(0, 153, 255, 0.7);
   animation: pulse 1.6s infinite;
@@ -564,7 +565,7 @@ button {
   z-index: 50;
   background: #0f182a;
   border: 1px solid rgba(0, 153, 255, 0.55);
-  border-radius: 16px;
+  border-radius: 0;
   overflow: hidden;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
   animation: barRiseIn 0.22s var(--ease-out);
@@ -627,7 +628,7 @@ body.workout-open .rest-timer-bar {
 
 .chip-btn {
   padding: 8px 11px;
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--surface-3);
   font-size: 0.82rem;
   font-weight: 700;
@@ -697,7 +698,7 @@ body.workout-open .rest-timer-bar {
 .live-metric {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 6px 8px;
   text-align: center;
 }
@@ -723,7 +724,7 @@ body.workout-open .rest-timer-bar {
 .ex-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 0;
   padding: 14px;
   margin-bottom: 14px;
 }
@@ -756,7 +757,7 @@ body.workout-open .rest-timer-bar {
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   font-size: 0.76rem;
@@ -768,7 +769,7 @@ body.workout-open .rest-timer-bar {
   width: 100%;
   background: rgba(255, 255, 255, 0.03);
   border: 1px dashed var(--border-strong);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 8px 10px;
   font-size: 0.86rem;
   color: #dbe3f2;
@@ -840,7 +841,7 @@ body.workout-open .rest-timer-bar {
 
 .set-row {
   padding: 5px 2px;
-  border-radius: 11px;
+  border-radius: 0;
   margin-bottom: 5px;
   transition: background 0.15s ease;
 }
@@ -852,7 +853,7 @@ body.workout-open .rest-timer-bar {
 .set-type-btn {
   width: 34px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: 0;
   background: var(--surface-2);
   font-size: 0.82rem;
   font-weight: 800;
@@ -881,7 +882,7 @@ body.workout-open .rest-timer-bar {
   height: 38px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 0;
   text-align: center;
   font-size: 0.98rem;
   font-weight: 700;
@@ -902,7 +903,7 @@ body.workout-open .rest-timer-bar {
 .set-check-btn {
   width: 40px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
@@ -944,8 +945,8 @@ body.workout-open .rest-timer-bar {
   max-width: 560px;
   max-height: 90dvh;
   background: var(--surface);
-  border-top-left-radius: 24px;
-  border-top-right-radius: 24px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
   border: 1px solid var(--border-strong);
   border-bottom: none;
   display: flex;
@@ -959,7 +960,7 @@ body.workout-open .rest-timer-bar {
   display: block;
   width: 36px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.16);
   margin: 9px auto 0;
   flex-shrink: 0;
@@ -1005,7 +1006,7 @@ body.workout-open .rest-timer-bar {
   padding: 12px 14px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 0;
   text-align: left;
   width: 100%;
 }
@@ -1074,7 +1075,7 @@ body.workout-open .rest-timer-bar {
 .history-set-pill {
   font-size: 0.78rem;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--surface-2);
   font-variant-numeric: tabular-nums;
 }
@@ -1083,7 +1084,7 @@ body.workout-open .rest-timer-bar {
 .chart-box {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 0;
   padding: 14px 10px 10px;
   margin-top: 10px;
 }
@@ -1104,7 +1105,7 @@ body.workout-open .rest-timer-bar {
   margin: 14px 0;
   padding: 12px;
   background: var(--surface-2);
-  border-radius: 14px;
+  border-radius: 0;
   overflow-x: auto;
 }
 
@@ -1112,11 +1113,11 @@ body.workout-open .rest-timer-bar {
   height: 14px;
   width: 34px;
   background: #94a3b8;
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 .plate-block {
-  border-radius: 6px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1170,7 +1171,7 @@ body.workout-open .rest-timer-bar {
   position: absolute;
   inset: 0;
   background: var(--surface-3);
-  border-radius: 999px;
+  border-radius: 0;
   transition: 0.2s;
   cursor: pointer;
 }
@@ -1183,7 +1184,7 @@ body.workout-open .rest-timer-bar {
   left: 3px;
   bottom: 3px;
   background: #fff;
-  border-radius: 50%;
+  border-radius: 0;
   transition: transform 0.24s var(--ease-spring);
 }
 
@@ -1224,7 +1225,7 @@ body.workout-open .rest-timer-bar {
   border: 1px solid var(--accent);
   color: var(--text);
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: 0;
   font-size: 0.86rem;
   font-weight: 700;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
@@ -1237,7 +1238,7 @@ body.workout-open .rest-timer-bar {
 .editor-ex-card {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 0;
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -1268,7 +1269,7 @@ body.workout-open .rest-timer-bar {
   align-items: center;
   gap: 6px;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 0.78rem;
   font-weight: 700;
   background: var(--surface-2);
@@ -1286,7 +1287,7 @@ body.workout-open .rest-timer-bar {
 .tag-dot {
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: 0;
   flex-shrink: 0;
   display: inline-block;
 }
@@ -1299,7 +1300,7 @@ body.workout-open .rest-timer-bar {
   padding: 11px 14px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: 0;
   margin-bottom: 14px;
   width: 100%;
   text-align: left;
@@ -1338,7 +1339,7 @@ body.workout-open .rest-timer-bar {
 .tag-color-swatch {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: 0;
   border: 2px solid transparent;
   transition: transform 0.12s ease;
 }
@@ -1354,7 +1355,7 @@ body.workout-open .rest-timer-bar {
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--info-bg);
   border: 1px solid rgba(45, 212, 191, 0.35);
   font-size: 0.76rem;
@@ -1403,7 +1404,7 @@ body.workout-open .rest-timer-bar {
   align-items: center;
   gap: 6px;
   padding: 4px 9px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   font-size: 0.76rem;
@@ -1424,7 +1425,7 @@ body.workout-open .rest-timer-bar {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: 0.7rem;
   font-weight: 900;
   letter-spacing: 0;
@@ -1473,7 +1474,7 @@ body.workout-open .rest-timer-bar {
   max-width: 360px;
   background: linear-gradient(180deg, #131b2e 0%, #0d1321 100%);
   border: 1px solid var(--border-strong);
-  border-radius: 22px;
+  border-radius: 0;
   padding: 22px 20px 18px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 153, 255, 0.08);
   text-align: center;
@@ -1488,7 +1489,7 @@ body.workout-open .rest-timer-bar {
   width: 48px;
   height: 48px;
   margin: 0 auto 12px;
-  border-radius: 15px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;

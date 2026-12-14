@@ -2599,8 +2599,8 @@ function renderProgressTab() {
               <span>${esc(muscle)}</span>
               <span style="color:var(--text-muted); font-variant-numeric:tabular-nums;">${sets} ${sets === 1 ? 'serie' : 'series'}</span>
             </div>
-            <div style="height:8px; background:var(--surface-2); border-radius:999px; overflow:hidden;">
-              <div class="muscle-bar-fill" style="height:100%; width:${Math.round((sets / maxMuscleSets) * 100)}%; background:var(--accent-gradient); border-radius:999px;"></div>
+            <div style="height:8px; background:var(--surface-2); border-radius:0; overflow:hidden;">
+              <div class="muscle-bar-fill" style="height:100%; width:${Math.round((sets / maxMuscleSets) * 100)}%; background:var(--accent-gradient); border-radius:0;"></div>
             </div>
           </div>
         `
@@ -2874,7 +2874,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      Dragon Soul v1.6 · PWA Offline-First
+      Dragon Soul v1.7 · PWA Offline-First
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
       </div>
