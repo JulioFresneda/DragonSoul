@@ -333,6 +333,20 @@ $navItems.forEach((btn) => {
   });
 });
 
+document.getElementById('btn-header-tag').addEventListener('click', () => {
+  openTagPickerModal({
+    selectedTagId: state.settings.activeTagId,
+    title: 'Elegir Tag activo',
+    onSelect: (tagId) => {
+      state.settings.activeTagId = tagId;
+      progressTagFilter = tagId;
+      persist();
+      render();
+      showToast(`🏷 Tag activo: ${getTagById(state, tagId).name}`);
+    }
+  });
+});
+
 document.getElementById('btn-plate-calc').addEventListener('click', openPlateCalculatorModal);
 
 $minWorkoutBar.addEventListener('click', () => {
@@ -351,8 +365,9 @@ function render() {
 }
 
 function updateHeader() {
+  const activeTag = getActiveTag(state);
   const titles = {
-    routines: ['Dragon Soul', 'Tus rutinas y entrenos'],
+    routines: ['Dragon Soul', `Tag: ${activeTag.name}`],
     history: ['Historial', `${state.history.length} ${state.history.length === 1 ? 'sesión registrada' : 'sesiones registradas'}`],
     progress: ['Progreso', 'Evolución y marcas personales'],
     settings: ['Ajustes', 'Preferencias, tags y copias']
@@ -360,6 +375,11 @@ function updateHeader() {
   const [title, sub] = titles[currentTab] || ['Dragon Soul', ''];
   $headerTitle.textContent = title;
   $headerSubtitle.textContent = sub;
+
+  const tagBtn = document.getElementById('btn-header-tag');
+  const tagDot = document.getElementById('header-tag-dot');
+  if (tagBtn) tagBtn.title = `Tag activo: ${activeTag.name}`;
+  if (tagDot) tagDot.style.background = activeTag.color;
 }
 
 function updateMinimizedBar() {
@@ -556,9 +576,6 @@ function openTagFormModal(existingTag, onDone) {
 // TAB 1: ROUTINES
 // =========================================================
 function renderRoutinesTab() {
-  const weekCount = getWorkoutsThisWeek(state);
-  const totalCount = state.history.length;
-  const routineCount = state.routines.length;
   const activeTag = getActiveTag(state);
 
   let routinesHtml = '';
@@ -567,7 +584,6 @@ function renderRoutinesTab() {
       <div class="card empty-state">
         <h3>Todavía no tienes rutinas</h3>
         <p>Crea tu primera rutina (ej. Pecho - Tríceps) o empieza un entrenamiento libre.</p>
-        <button class="btn btn-primary" id="btn-empty-new-routine">+ Crear primera rutina</button>
       </div>
     `;
   } else {
@@ -619,79 +635,22 @@ function renderRoutinesTab() {
   }
 
   $main.innerHTML = `
-    <div class="stats-grid">
-      <div class="stat-tile">
-        <span class="stat-value accent">${weekCount}</span>
-        <span class="stat-label">Esta semana</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-value">${totalCount}</span>
-        <span class="stat-label">Total entrenos</span>
-      </div>
-      <div class="stat-tile">
-        <span class="stat-value">${routineCount}</span>
-        <span class="stat-label">Rutinas</span>
-      </div>
-    </div>
-
-    <button class="active-tag-banner" id="btn-switch-active-tag">
-      <div class="active-tag-left">
-        <span class="tag-dot" style="background:${esc(activeTag.color)}; width:12px; height:12px;"></span>
-        <div>
-          <div class="active-tag-title">Tag activo: ${esc(activeTag.name)}</div>
-          <div class="active-tag-sub">Histórico de pesos y PRs separados por tag</div>
-        </div>
-      </div>
-      <span style="color:var(--accent); font-weight:700; font-size:0.84rem; white-space:nowrap;">Cambiar ▾</span>
-    </button>
-
-    <div class="quick-actions-row">
-      <button class="btn btn-primary" id="btn-new-routine">+ Nueva rutina</button>
-      <button class="btn btn-secondary" id="btn-free-workout">⚡ Entreno libre</button>
-    </div>
-
-    ${
-      totalCount === 0
-        ? `<div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-color:rgba(56,189,248,0.3); background:rgba(56,189,248,0.06);">
-             <div style="font-size:0.83rem;">
-               <strong>¿Vienes de Strong?</strong>
-               <div style="color:var(--text-muted); font-size:0.76rem;">Importa tu histórico y rutinas desde CSV</div>
-             </div>
-             <label class="btn btn-secondary btn-sm" style="cursor:pointer; white-space:nowrap;">
-               📥 Importar CSV
-               <input type="file" id="input-import-strong-home" accept=".csv,text/csv" style="display:none;">
-             </label>
-           </div>`
-        : ''
-    }
-
     <div class="section-row">
       <h2 class="section-title">Mis rutinas</h2>
       <button class="btn btn-ghost btn-sm" id="btn-open-library">Ejercicios →</button>
     </div>
 
     ${routinesHtml}
+
+    <div class="quick-actions-row" style="margin-top:16px; margin-bottom:0;">
+      <button class="btn btn-primary" id="btn-new-routine">+ Nueva rutina</button>
+      <button class="btn btn-secondary" id="btn-free-workout">⚡ Entreno libre</button>
+    </div>
   `;
 
-  document.getElementById('btn-switch-active-tag').addEventListener('click', () => {
-    openTagPickerModal({
-      selectedTagId: state.settings.activeTagId,
-      title: 'Elegir Tag activo',
-      onSelect: (tagId) => {
-        state.settings.activeTagId = tagId;
-        progressTagFilter = tagId;
-        persist();
-        render();
-        showToast(`🏷 Tag activo: ${getTagById(state, tagId).name}`);
-      }
-    });
-  });
-
   document.getElementById('btn-new-routine')?.addEventListener('click', () => openRoutineEditor(null));
-  document.getElementById('btn-empty-new-routine')?.addEventListener('click', () => openRoutineEditor(null));
   document.getElementById('btn-free-workout')?.addEventListener('click', () => startWorkoutFromRoutine(null));
   document.getElementById('btn-open-library')?.addEventListener('click', openExerciseLibraryModal);
-  document.getElementById('input-import-strong-home')?.addEventListener('change', handleStrongCsvFileInput);
 
   $main.querySelectorAll('[data-action="start-routine"]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2313,6 +2272,11 @@ function renderHistoryTab() {
       })
     : byTag;
 
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const weekCount = filteredHistory.filter((w) => new Date(w.finishedAt || w.startedAt) >= monday).length;
   const totalWorkouts = filteredHistory.length;
   const totalVol = filteredHistory.reduce((acc, w) => acc + (w.volume || 0), 0);
   const totalSets = filteredHistory.reduce((acc, w) => acc + (w.completedSets || 0), 0);
@@ -2336,24 +2300,36 @@ function renderHistoryTab() {
 
   if (!state.history.length) {
     $main.innerHTML = `
+      <div class="stats-grid-4">
+        <div class="stat-tile">
+          <span class="stat-value accent">0</span>
+          <span class="stat-label">Esta semana</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-value">0</span>
+          <span class="stat-label">Total entrenos</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-value">0 ${unit()}</span>
+          <span class="stat-label">Volumen total</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-value">0</span>
+          <span class="stat-label">Series totales</span>
+        </div>
+      </div>
       <div class="card empty-state">
         <h3>Aún no hay entrenamientos</h3>
-        <p>Inicia una rutina desde la pestaña Rutinas o importa tu histórico CSV de Strong.</p>
-        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-          <button class="btn btn-primary" id="btn-go-routines">Ir a Rutinas</button>
-          <label class="btn btn-secondary" style="cursor:pointer;">
-            📥 Importar CSV de Strong
-            <input type="file" id="input-import-strong-hist" accept=".csv,text/csv" style="display:none;">
-          </label>
-        </div>
+        <p>Inicia una rutina desde la pestaña Rutinas. Si vienes de Strong, puedes importar tu CSV desde Ajustes.</p>
+        <button class="btn btn-primary" id="btn-go-routines">Ir a Rutinas</button>
       </div>
     `;
     document.getElementById('btn-go-routines').addEventListener('click', () => {
       currentTab = 'routines';
       $navItems.forEach((n) => n.classList.toggle('active', n.dataset.tab === 'routines'));
       render();
+      triggerMainViewAnimation();
     });
-    document.getElementById('input-import-strong-hist')?.addEventListener('change', handleStrongCsvFileInput);
     return;
   }
 
@@ -2422,10 +2398,14 @@ function renderHistoryTab() {
     <div style="margin-bottom:12px;">
       <input id="hist-search" class="input" type="search" placeholder="Buscar por rutina, ejercicio o nota..." value="${esc(historySearchQuery)}">
     </div>
-    <div class="stats-grid">
+    <div class="stats-grid-4">
       <div class="stat-tile">
-        <span class="stat-value accent">${totalWorkouts}</span>
-        <span class="stat-label">Entrenos</span>
+        <span class="stat-value accent">${weekCount}</span>
+        <span class="stat-label">Esta semana</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-value">${totalWorkouts}</span>
+        <span class="stat-label">Total entrenos</span>
       </div>
       <div class="stat-tile">
         <span class="stat-value">${formatVolume(totalVol)}</span>
@@ -2848,9 +2828,9 @@ function renderSettingsTab() {
     </div>
 
     <div class="card">
-      <h3 class="section-title" style="margin-bottom:6px;">Importar desde otra app</h3>
+      <h3 class="section-title" style="margin-bottom:6px;">¿Vienes de Strong?</h3>
       <p style="margin:0 0 12px; font-size:0.82rem; color:var(--text-muted);">
-        Trae todo tu histórico de entrenos, pesos, descansos, notas y rutinas desde un archivo <strong>CSV de Strong</strong> (o Hevy).
+        Importa todo tu histórico de entrenos, pesos, descansos, notas y rutinas desde un archivo <strong>CSV de Strong</strong> (o Hevy).
       </p>
       <label class="btn btn-primary btn-block btn-sm" style="cursor:pointer;">
         📥 Importar CSV de Strong
@@ -2874,7 +2854,7 @@ function renderSettingsTab() {
     </div>
 
     <div style="text-align:center; color:var(--text-dim); font-size:0.76rem; margin-top:8px;">
-      Dragon Soul v1.7 · PWA Offline-First
+      Dragon Soul v1.8 · PWA Offline-First
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" id="btn-force-update">🔄 Buscar actualización</button>
       </div>

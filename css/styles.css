@@ -128,6 +128,20 @@ button {
   gap: 8px;
 }
 
+.header-tag-btn {
+  position: relative;
+}
+
+.header-tag-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border: 1.5px solid var(--surface);
+}
+
 .icon-btn {
   width: 40px;
   height: 40px;
@@ -196,6 +210,13 @@ button {
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin-bottom: 18px;
+}
+
+.stats-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
 }
 
 .stat-tile {
